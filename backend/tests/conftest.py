@@ -5,3 +5,93 @@ from pathlib import Path
 TEST_DB = Path(tempfile.gettempdir()) / "legal_office_test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB}"
 os.environ["JWT_SECRET"] = "test-secret-not-used-in-production-000000"
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+
+PASSWORD = "Correct-horse-1"
+BASE_URL = "https://testserver"
+
+
+def reset_tables():
+    from app.db.base import Base
+    from app.db.session import engine
+    import app.models  # noqa: F401
+
+    Base.metadata.drop_all(engine)
+    with engine.begin() as connection:
+        connection.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
+
+
+@pytest.fixture
+def db_session():
+    from app.db.base import Base
+    from app.db.session import SessionLocal, engine
+
+    reset_tables()
+    Base.metadata.create_all(engine)
+    with SessionLocal() as session:
+        yield session
+    reset_tables()
+
+
+def make_office(db, name="مكتب الاختبار"):
+    from app.models.office import Office
+
+    office = Office(name=name)
+    db.add(office)
+    db.flush()
+    return office
+
+
+def make_user(db, office, email, role="admin", must_change_password=False, password=PASSWORD):
+    from app.core.security import hash_password
+    from app.models.office import User, UserRole
+
+    user = User(office_id=office.id, name=email.split("@")[0], email=email,
+                password_hash=hash_password(password), role=UserRole(role),
+                must_change_password=must_change_password)
+    db.add(user)
+    db.flush()
+    return user
+
+
+@pytest.fixture
+def seed(db_session):
+    office = make_office(db_session)
+    admin = make_user(db_session, office, "admin@example.com", "admin")
+    lawyer = make_user(db_session, office, "lawyer@example.com", "lawyer")
+    other_office = make_office(db_session, "مكتب آخر")
+    other_admin = make_user(db_session, other_office, "other@example.com", "admin")
+    db_session.commit()
+    return {"office": office, "admin": admin, "lawyer": lawyer,
+            "other_office": other_office, "other_admin": other_admin}
+
+
+def new_client():
+    from app.main import app
+
+    return TestClient(app, base_url=BASE_URL)
+
+
+def login(client, email, password=PASSWORD):
+    return client.post("/api/auth/login", json={"email": email, "password": password})
+
+
+@pytest.fixture
+def anon(seed):
+    return new_client()
+
+
+@pytest.fixture
+def admin_client(seed):
+    client = new_client()
+    assert login(client, "admin@example.com").status_code == 200
+    return client
+
+
+@pytest.fixture
+def lawyer_client(seed):
+    client = new_client()
+    assert login(client, "lawyer@example.com").status_code == 200
+    return client

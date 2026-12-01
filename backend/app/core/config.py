@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     jwt_secret: str
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 15
+    refresh_token_days: int = 7
+    lockout_attempts: int = 5
+    lockout_minutes: int = 15
+    cookie_secure: bool = True
 
 
 settings = Settings()
