@@ -100,6 +100,7 @@ FROM units u JOIN legislation l ON l.maqam_id = u.maqam_id
 WHERE l.maqam_id = %s AND u.article_no = %s
   AND l.domain = COALESCE(NULLIF(%s, 'all'), l.domain)
   AND u.kind = 'article' AND u.searchable
+  AND u.article_suffix = ''
   AND l.superseded_by IS NULL
   AND l.jurisdiction IS DISTINCT FROM 'repealed'
 """
