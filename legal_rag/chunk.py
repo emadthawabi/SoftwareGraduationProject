@@ -8,6 +8,7 @@ from collections import Counter
 from pathlib import Path
 
 from legal_rag.normalize import normalize_search_text
+from legal_rag.source_policy import current_text_allowed
 
 VERSION = "legal-boundaries-v2"
 TRUSTED = {"verified_html", "verified_page_text", "pdf_transcribed_checked", "human_reviewed"}
@@ -15,6 +16,7 @@ TRUSTED = {"verified_html", "verified_page_text", "pdf_transcribed_checked", "hu
 
 def eligible(unit, legislation):
     return (unit["kind"] in {"article", "attachment"}
+            and current_text_allowed(unit)
             and unit["verification"] in TRUSTED
             and legislation.get("superseded_by") is None
             and legislation.get("jurisdiction") != "repealed")
@@ -23,7 +25,9 @@ def eligible(unit, legislation):
 def header(unit, legislation, domain):
     fields = [("المجال", "العمل" if domain == "labour" else domain),
               ("التشريع", legislation["title"]), ("الباب", unit.get("part")),
-              ("الفصل", unit.get("chapter")), ("المادة", unit.get("article_no")),
+              ("الفصل", unit.get("chapter")),
+              ("المادة", (f"{unit['article_no']} {unit['article_suffix']}" if unit.get("article_suffix")
+                           else unit.get("article_no"))),
               ("عنوان المادة", unit.get("article_title")),
               ("الملحق", unit.get("attachment_label"))]
     return "\n".join(f"{label}: {value}" for label, value in fields if value is not None and value != "")
@@ -154,7 +158,7 @@ def build_chunks(unit, legislation, domain, max_chars=1500):
                         groups.append((prefix + current, current_labels, "paragraph_group", False))
                         current, current_labels = "", []
                     paragraph = (unit.get("paragraphs") or [])[labels.index(label)]
-                    if domain == "companies" and paragraph.get("items"):
+                    if domain in {"companies", "civil_and_commercial_procedure"} and paragraph.get("items"):
                         # Keep each child list under the complete parent introduction.
                         # These are contextual excerpts; retrieval returns full parent text.
                         for passage in nested_passages(span, prefix, max_chars):
@@ -190,7 +194,7 @@ def build_chunks(unit, legislation, domain, max_chars=1500):
             "requires_parent_context": continuation,
             "embedding_ready": unit["kind"] != "attachment" and len(content) <= max_chars,
             "input_hash": hashlib.sha256(embedding_input.encode("utf-8")).hexdigest(),
-            "chunker_version": f"{'companies-nested-v3' if domain == 'companies' else VERSION}:max_chars={max_chars}",
+            "chunker_version": f"{'nested-context-v3' if domain == 'civil_and_commercial_procedure' else 'companies-nested-v3' if domain == 'companies' else VERSION}:max_chars={max_chars}",
             "warnings": sorted(
                 {str(w) for w in warnings}
                 | ({"oversized_passage"} if len(content) > max_chars else set())

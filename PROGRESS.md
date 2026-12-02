@@ -39,6 +39,50 @@ Last updated: 2026-11-26
 
 ## Done
 
+### Loader count regression fixed (2026-12-02)
+
+- Migration007 provenance fields moved searchable away from the final tuple position.
+  Replaced row[-1] with the named searchable column index. Mock-DB regression verifies
+  the actual procedural corpus loads through validation:359 units,282 searchable.
+  No database writes performed during this fix; user should rerun the load command.
+
+### Procedural corpus reconciliation (2026-12-02)
+
+- Visually reviewed all 14 pages of the saved Gazette amendment PDF. Added reviewed
+  operative transcription and deterministic operation maps for 40 amendment articles.
+- Reconstructed full/partial replacements, global court-name change, 2014 operative
+  amendments, inserted 16 bis/125 bis and confirmed Part XIV repeal via Act 692 art.60.
+- Corpus now 359 units: 282 eligible main provisions, 13 repealed historical records,
+  64 amendment records excluded from general current retrieval. One source hold on
+  archived Maqam 6 art.1 remains; no current-law record is waiting on that hold.
+- Retained backups, historical wording, PDF hashes/page links and amendment provenance.
+  Chunk preview: 286, all preparation-ready. No DB changes or embedding generation.
+- Added migration 007 for suffixed articles and provenance; isolated rollback test
+  passes. APPLY migration before updated loader/direct lookup commands. Full offline
+  suite before final metadata update: 78 passed, two optional DB tests skipped.
+- See docs/PROCEDURE_CONSOLIDATION.md for exact scope, remaining limitations and commands.
+- Final suite: 78 passed, three optional DB tests skipped; suffix migration separately
+  tested successfully in a rolled-back isolated schema. Live corpus token check
+  stopped after 50/286 with Gemini ServerError: no complete token report produced.
+
+### Procedural corpus source audit (2026-12-02; preparation incomplete)
+
+- Saved Maqam pages for 4,5,6,117,1812 and amendment 1812 PDF under dated raw folders.
+  Extracted PDF text is a review aid, NOT approved transcription; Arabic ordering
+  artifacts and split article/paragraph numbers require page-by-page checking.
+- review_procedure checks all 317 supplied records: 284 HTML matches, 33 title/text
+  differences; 41 records need amendment reconciliation, 28 amendment-pending,
+  four repealed, 15 main articles affected by global court terminology amendment.
+  Counts overlap. None approved for current-law retrieval at this stage.
+- Added shared source_policy to prevent trusted labels from overriding repeal,
+  amendment-pending/current-law-review holds or empty texts in load/chunk preview.
+- Source texts unchanged, backed up as units.before-source-audit.jsonl. Report:
+  data/verification/civil_and_commercial_procedure/source-audit.json.
+- Full offline suite: 76 passed, two optional DB tests skipped. No DB load/embedding.
+- NEXT REQUIRED: verified 2024 transcription (including inserted articles such as
+  16 مكرر), reconstruct amended main text with provenance, verify 2005/2014 wrappers,
+  then paragraphs/chunk/model-token checks. Corpus is NOT ready to load/embed.
+
 ### Repository and database audit (2026-11-26)
 
 - All application modules parse/import; dependency check passes and required
