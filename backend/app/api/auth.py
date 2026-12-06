@@ -23,7 +23,7 @@ from app.db.session import get_db, get_public_db
 from app.models.audit import AuditAction
 from app.models.office import AuthSession, Office, OfficeStatus, User
 from app.schemas.auth import ChangePasswordIn, LoginIn, MeOut
-from app.services.audit import write_audit
+from app.services.audit import audit_update, snapshot, write_audit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -204,14 +204,12 @@ def change_password(
     if body.new_password == body.current_password:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must be different")
 
-    before = {"must_change_password": user.must_change_password}
+    before = snapshot(user)
     user.password_hash = hash_password(body.new_password)
     user.must_change_password = False
     user.updated_by = auth.user_id
     revoke_user_sessions(db, user.id)
     start_session(db, user, request, response)
-    write_audit(db, office_id=user.office_id, user_id=auth.user_id, table_name="users", record_id=user.id,
-                action=AuditAction.update, before=before,
-                after={"must_change_password": False, "password_changed": True})
+    audit_update(db, auth, user, before, extra={"password_changed": True})
     db.commit()
     return user

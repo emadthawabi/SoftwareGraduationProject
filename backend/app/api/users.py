@@ -8,10 +8,9 @@ from sqlalchemy.orm import Session
 from app.api.auth import revoke_user_sessions
 from app.core.security import AuthContext, hash_password, require_admin
 from app.db.session import get_db
-from app.models.audit import AuditAction
 from app.models.office import User
 from app.schemas.user import ResetPasswordIn, UserCreate, UserOut, UserUpdate
-from app.services.audit import snapshot, write_audit
+from app.services.audit import audit_create, audit_update, snapshot
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -25,11 +24,6 @@ def get_user_or_404(db: Session, auth: AuthContext, user_id: uuid.UUID) -> User:
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
     return user
-
-
-def audit_update(db: Session, auth: AuthContext, user: User, before: dict) -> None:
-    write_audit(db, office_id=auth.office_id, user_id=auth.user_id, table_name="users", record_id=user.id,
-                action=AuditAction.update, before=before, after=snapshot(user))
 
 
 @router.get("", response_model=list[UserOut])
@@ -69,8 +63,7 @@ def create_user(body: UserCreate, auth: AuthContext = Depends(require_admin), db
     except IntegrityError:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already in use")
-    write_audit(db, office_id=auth.office_id, user_id=auth.user_id, table_name="users", record_id=user.id,
-                action=AuditAction.create, after=snapshot(user))
+    audit_create(db, auth, user)
     db.commit()
     db.refresh(user)
     return user
@@ -96,7 +89,6 @@ def update_user(
     for field, value in changes.items():
         setattr(user, field, value)
     user.updated_by = auth.user_id
-    db.flush()
     audit_update(db, auth, user, before)
     db.commit()
     db.refresh(user)
@@ -112,7 +104,6 @@ def deactivate_user(user_id: uuid.UUID, auth: AuthContext = Depends(require_admi
     user.is_active = False
     user.updated_by = auth.user_id
     revoke_user_sessions(db, user.id)
-    db.flush()
     audit_update(db, auth, user, before)
     db.commit()
     db.refresh(user)
@@ -127,7 +118,6 @@ def activate_user(user_id: uuid.UUID, auth: AuthContext = Depends(require_admin)
     user.failed_login_count = 0
     user.locked_until = None
     user.updated_by = auth.user_id
-    db.flush()
     audit_update(db, auth, user, before)
     db.commit()
     db.refresh(user)
@@ -149,8 +139,7 @@ def reset_password(
     user.locked_until = None
     user.updated_by = auth.user_id
     revoke_user_sessions(db, user.id)
-    db.flush()
-    audit_update(db, auth, user, before)
+    audit_update(db, auth, user, before, extra={"password_reset": True})
     db.commit()
     db.refresh(user)
     return user
