@@ -55,6 +55,24 @@ Gemini Arabic answer with citations or partial/insufficient evidence status.
 
 ## Corpus and remaining preparation
 
+LATEST 2026-12-02 procedural consolidation supersedes the earlier audit-only state:
+359 records, 282 searchable main provisions, 13 repealed, 64 archival amendment acts.
+All 40 2024 act articles transcribed/reviewed across 14 rendered PDF pages. Inserted
+16 bis/125 bis, ordinary125 unchanged, Part XIV283-291 repealed via692art60. One
+unverified archived record6art1 remains excluded. 286 chunk preview, no size holds.
+Migration007 adds suffix/status/history/provenance; not applied to project DB yet.
+No procedural DB load/embeddings. See docs/PROCEDURE_CONSOLIDATION.md. Review references
+and later-amendment completeness separately. Earlier all-on-hold counts below are history.
+
+2026-12-02 new civil_and_commercial_procedure corpus: 5 metadata records, 317 units.
+Preparation incomplete. Dated Maqam HTML/PDF evidence saved; review_procedure report
+has 284 HTML matches/33 differences but zero current-law approvals. Amendments need
+consolidation, including missing 2024 act and inserted articles (16 مكرر), global
+terminology changes and repeal handling. All records retained unverified/current_law_review.
+source_policy prevents those statuses/flags and empty texts from being searchable
+even if verification is accidentally promoted. Do NOT load/embed as current law yet.
+Original text preserved and backed up. Latest offline run: 76 passed, two DB skips.
+
 LATEST companies DB check: all 385 eligible company chunks are linked to current
 cached embeddings. Token report supplied by user: all 385 pass, max 596 tokens,
 110340 total tokens. Earlier pending-load/embedding statements below are historical.

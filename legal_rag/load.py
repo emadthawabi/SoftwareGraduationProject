@@ -16,6 +16,7 @@ from pathlib import Path
 from psycopg.types.json import Jsonb
 
 from legal_rag.db import connect
+from legal_rag.source_policy import current_text_allowed
 
 TRUSTED = {"verified_html", "verified_page_text", "pdf_transcribed_checked", "human_reviewed"}
 SEARCHABLE_KINDS = {"article", "attachment"}
@@ -40,6 +41,7 @@ def article_unit_id(maqam_id: int, article_no: int) -> str:
 def is_searchable(unit: dict, leg: dict) -> bool:
     return (
         unit["kind"] in SEARCHABLE_KINDS
+        and current_text_allowed(unit)
         and unit["verification"] in TRUSTED
         and leg["superseded_by"] is None
         and leg["jurisdiction"] != "repealed"
@@ -88,7 +90,8 @@ UNIT_COLS = (
     "chapter", "position", "attachment_label", "after_article", "text", "lead_in",
     "paragraphs", "paragraph_kind", "text_source", "verification", "pdf_compared", "flags",
     "judgment_count", "source_page_url", "source_item_url", "source_item_id", "raw_snapshot",
-    "transcription", "sha256", "snapshot_date", "searchable",
+    "transcription", "sha256", "snapshot_date", "searchable", "article_suffix",
+    "article_status", "historical_text", "amendment_provenance",
 )
 
 
@@ -101,6 +104,8 @@ def unit_row(u: dict, searchable: bool) -> tuple:
         bool(u["pdf_compared"]), [flag_name(f) for f in u["flags"]], u["judgment_count"] or 0,
         u["source_page_url"], u["source_item_url"], u["source_item_id"], u["raw_snapshot"],
         u["transcription"], u["sha256"], u["snapshot_date"], searchable,
+        u.get("article_suffix") or "", u.get("article_status"), u.get("historical_text"),
+        Jsonb(u.get("amendment_provenance") or []),
     )
 
 
@@ -218,7 +223,8 @@ def load(corpus_dir: Path, expect_searchable: int | None) -> dict:
         u_rows.append(unit_row(u, is_searchable(u, leg)))
         links.extend(link_rows(u, unit_ids))
 
-    searchable = sum(row[-1] for row in u_rows)
+    searchable_index = UNIT_COLS.index("searchable")
+    searchable = sum(row[searchable_index] for row in u_rows)
     if expect_searchable is not None and searchable != expect_searchable:
         raise LoadError(f"searchable units: expected {expect_searchable}, got {searchable}")
     check_article_counts(legislation, units)
