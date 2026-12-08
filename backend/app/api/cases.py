@@ -19,20 +19,26 @@ from app.api.common import (
 )
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
-from app.models.case import Case, CaseType
+from app.models.case import Case, CaseType, Stage
 from app.models.matter import Matter, MatterStatus, MatterType
 from app.schemas.case import CASE_FIELDS, MATTER_FIELDS, CaseCreate, CaseOut, CaseUpdate
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
+from app.services.stages import current_stages
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
 DUPLICATE_NO = "Internal number already used"
 
 
-def case_out(matter: Matter, case: Case) -> dict[str, Any]:
+def case_out(matter: Matter, case: Case, stage: Stage | None = None) -> dict[str, Any]:
     data = {field: getattr(matter, field) for field in CaseOut.model_fields if hasattr(matter, field)}
     data.update({field: getattr(case, field) for field in CASE_FIELDS})
+    data["current_stage"] = stage
     return data
+
+
+def full_case_out(db: Session, auth: AuthContext, matter: Matter, case: Case) -> dict[str, Any]:
+    return case_out(matter, case, current_stages(db, auth.office_id, [case.id]).get(case.id))
 
 
 def load_case(db: Session, auth: AuthContext, case_id: uuid.UUID) -> tuple[Matter, Case]:
@@ -77,7 +83,9 @@ def list_cases(
     if case_type is not None:
         query = query.where(Case.case_type == case_type)
     query = query.order_by(Matter.created_at.desc(), Matter.id).limit(page.limit).offset(page.offset)
-    return [case_out(matter, case) for matter, case in db.execute(query).all()]
+    rows = db.execute(query).all()
+    stages = current_stages(db, auth.office_id, [case.id for _, case in rows])
+    return [case_out(matter, case, stages.get(case.id)) for matter, case in rows]
 
 
 @router.post("", response_model=CaseOut, status_code=status.HTTP_201_CREATED)
@@ -104,7 +112,7 @@ def create_case(
     db.commit()
     db.refresh(matter)
     db.refresh(case)
-    return case_out(matter, case)
+    return full_case_out(db, auth, matter, case)
 
 
 @router.get("/{case_id}", response_model=CaseOut)
@@ -113,7 +121,7 @@ def get_case(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    return case_out(*load_case(db, auth, case_id))
+    return full_case_out(db, auth, *load_case(db, auth, case_id))
 
 
 @router.patch("/{case_id}", response_model=CaseOut)
@@ -136,7 +144,7 @@ def update_case(
     db.commit()
     db.refresh(matter)
     db.refresh(case)
-    return case_out(matter, case)
+    return full_case_out(db, auth, matter, case)
 
 
 @router.delete("/{case_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -165,4 +173,4 @@ def archive_case(
         audit_archive(db, auth, matter, before)
         db.commit()
         db.refresh(matter)
-    return case_out(matter, case)
+    return full_case_out(db, auth, matter, case)
