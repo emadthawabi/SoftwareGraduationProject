@@ -3,7 +3,23 @@ import tempfile
 from pathlib import Path
 
 TEST_DB = Path(tempfile.gettempdir()) / "legal_office_test.db"
-os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB}"
+ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def choose_database_url() -> str:
+    if os.environ.get("PG_TESTS") != "1":
+        return f"sqlite:///{TEST_DB}"
+    from dotenv import dotenv_values
+    from sqlalchemy.engine import make_url
+
+    real = make_url(dotenv_values(ENV_FILE)["DATABASE_URL"])
+    url = real.set(database=f"{real.database}_test")
+    if not url.database.endswith("_test"):
+        raise RuntimeError("Refusing to run tests on a database whose name does not end in _test")
+    return url.render_as_string(hide_password=False)
+
+
+os.environ["DATABASE_URL"] = choose_database_url()
 os.environ["JWT_SECRET"] = "test-secret-not-used-in-production-000000"
 
 import pytest  # noqa: E402
@@ -21,6 +37,8 @@ def reset_tables():
     Base.metadata.drop_all(engine)
     with engine.begin() as connection:
         connection.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
+        if engine.dialect.name == "postgresql":
+            connection.exec_driver_sql("DROP FUNCTION IF EXISTS audit_append_only() CASCADE")
 
 
 @pytest.fixture
