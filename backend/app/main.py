@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from app.api import auth, cases, clients, stages, users
+from app.api import auth, cases, clients, sessions, stages, users
 
 app = FastAPI(title="Legal Office API")
 
@@ -9,6 +9,7 @@ app.include_router(users.router, prefix="/api")
 app.include_router(clients.router, prefix="/api")
 app.include_router(cases.router, prefix="/api")
 app.include_router(stages.router, prefix="/api")
+app.include_router(sessions.router, prefix="/api")
 
 
 @app.get("/api/health")

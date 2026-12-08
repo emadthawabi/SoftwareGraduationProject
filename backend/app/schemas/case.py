@@ -7,6 +7,7 @@ from pydantic import Field
 from app.models.case import CaseType, FeesPayer
 from app.models.matter import MatterStatus
 from app.schemas.common import InModel, LongText, Money, OutModel, PatchModel
+from app.schemas.session import SessionSummary
 from app.schemas.stage import StageSummary
 
 MATTER_FIELDS = {"title", "internal_no", "status", "opened_on", "closed_on", "close_reason", "agreed_fee", "notes"}
@@ -65,5 +66,6 @@ class CaseOut(OutModel):
     estimated_fees: Decimal | None
     fees_payer: FeesPayer | None
     current_stage: StageSummary | None = None
+    next_session: SessionSummary | None = None
     created_at: datetime
     updated_at: datetime

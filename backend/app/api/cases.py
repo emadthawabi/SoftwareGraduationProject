@@ -23,22 +23,26 @@ from app.models.case import Case, CaseType, Stage
 from app.models.matter import Matter, MatterStatus, MatterType
 from app.schemas.case import CASE_FIELDS, MATTER_FIELDS, CaseCreate, CaseOut, CaseUpdate
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
-from app.services.stages import current_stages
+from app.services.stages import current_stages, next_sessions
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
 DUPLICATE_NO = "Internal number already used"
 
 
-def case_out(matter: Matter, case: Case, stage: Stage | None = None) -> dict[str, Any]:
+def case_out(matter: Matter, case: Case, stage: Stage | None = None,
+             session: dict[str, Any] | None = None) -> dict[str, Any]:
     data = {field: getattr(matter, field) for field in CaseOut.model_fields if hasattr(matter, field)}
     data.update({field: getattr(case, field) for field in CASE_FIELDS})
     data["current_stage"] = stage
+    data["next_session"] = session
     return data
 
 
 def full_case_out(db: Session, auth: AuthContext, matter: Matter, case: Case) -> dict[str, Any]:
-    return case_out(matter, case, current_stages(db, auth.office_id, [case.id]).get(case.id))
+    return case_out(matter, case,
+                    current_stages(db, auth.office_id, [case.id]).get(case.id),
+                    next_sessions(db, auth.office_id, [case.id]).get(case.id))
 
 
 def load_case(db: Session, auth: AuthContext, case_id: uuid.UUID) -> tuple[Matter, Case]:
@@ -84,8 +88,10 @@ def list_cases(
         query = query.where(Case.case_type == case_type)
     query = query.order_by(Matter.created_at.desc(), Matter.id).limit(page.limit).offset(page.offset)
     rows = db.execute(query).all()
-    stages = current_stages(db, auth.office_id, [case.id for _, case in rows])
-    return [case_out(matter, case, stages.get(case.id)) for matter, case in rows]
+    ids = [case.id for _, case in rows]
+    stages = current_stages(db, auth.office_id, ids)
+    sessions = next_sessions(db, auth.office_id, ids)
+    return [case_out(matter, case, stages.get(case.id), sessions.get(case.id)) for matter, case in rows]
 
 
 @router.post("", response_model=CaseOut, status_code=status.HTTP_201_CREATED)
