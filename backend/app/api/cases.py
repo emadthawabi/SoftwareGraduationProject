@@ -3,6 +3,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import or_, select
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,10 +20,14 @@ from app.api.common import (
 )
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
-from app.models.case import Case, CaseType, Stage
+from app.api.matter_people import link_client, link_lawyer
+from app.models.case import Case, CaseOpponent, CaseType, Stage
+from app.models.client import Client
 from app.models.matter import Matter, MatterStatus, MatterType
+from app.models.shared import LawyerRole, MatterClient, MatterLawyer
 from app.schemas.case import CASE_FIELDS, MATTER_FIELDS, CaseCreate, CaseOut, CaseUpdate
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
+from app.services.matter_people import principal_clients, principal_lawyers
 from app.services.stages import current_stages, next_sessions
 
 router = APIRouter(prefix="/cases", tags=["cases"])
@@ -30,19 +35,41 @@ router = APIRouter(prefix="/cases", tags=["cases"])
 DUPLICATE_NO = "Internal number already used"
 
 
-def case_out(matter: Matter, case: Case, stage: Stage | None = None,
-             session: dict[str, Any] | None = None) -> dict[str, Any]:
+def computed_fields(db: Session, auth: AuthContext, ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
+    parts = {
+        "current_stage": current_stages(db, auth.office_id, ids),
+        "next_session": next_sessions(db, auth.office_id, ids),
+        "principal_client": principal_clients(db, auth.office_id, ids),
+        "principal_lawyer": principal_lawyers(db, auth.office_id, ids),
+    }
+    return {i: {name: values.get(i) for name, values in parts.items()} for i in ids}
+
+
+def case_out(matter: Matter, case: Case, computed: dict[str, Any]) -> dict[str, Any]:
     data = {field: getattr(matter, field) for field in CaseOut.model_fields if hasattr(matter, field)}
     data.update({field: getattr(case, field) for field in CASE_FIELDS})
-    data["current_stage"] = stage
-    data["next_session"] = session
+    data.update(computed)
     return data
 
 
 def full_case_out(db: Session, auth: AuthContext, matter: Matter, case: Case) -> dict[str, Any]:
-    return case_out(matter, case,
-                    current_stages(db, auth.office_id, [case.id]).get(case.id),
-                    next_sessions(db, auth.office_id, [case.id]).get(case.id))
+    return case_out(matter, case, computed_fields(db, auth, [case.id])[case.id])
+
+
+def search_condition(q: str) -> ColumnElement[bool]:
+    pattern = like(q)
+    match = lambda column: column.ilike(pattern, escape="\\")
+    return or_(
+        match(Matter.title),
+        match(Matter.internal_no),
+        select(CaseOpponent.id).where(CaseOpponent.case_id == Matter.id, CaseOpponent.deleted_at.is_(None),
+                                      match(CaseOpponent.name)).exists(),
+        select(Stage.id).where(Stage.case_id == Matter.id, Stage.deleted_at.is_(None),
+                               match(Stage.case_no)).exists(),
+        select(MatterClient.id).join(Client, Client.id == MatterClient.client_id)
+        .where(MatterClient.matter_id == Matter.id, MatterClient.deleted_at.is_(None),
+               Client.deleted_at.is_(None), match(Client.name)).exists(),
+    )
 
 
 def load_case(db: Session, auth: AuthContext, case_id: uuid.UUID) -> tuple[Matter, Case]:
@@ -64,6 +91,7 @@ def list_cases(
     status_filter: MatterStatus | None = Query(default=None, alias="status"),
     case_type: CaseType | None = None,
     archived: bool = False,
+    lawyer_id: uuid.UUID | None = None,
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
@@ -79,19 +107,19 @@ def list_cases(
         )
     )
     if page.q:
-        pattern = like(page.q)
-        query = query.where(or_(Matter.title.ilike(pattern, escape="\\"),
-                                Matter.internal_no.ilike(pattern, escape="\\")))
+        query = query.where(search_condition(page.q))
+    if lawyer_id is not None:
+        query = query.where(select(MatterLawyer.id).where(
+            MatterLawyer.matter_id == Matter.id, MatterLawyer.user_id == lawyer_id,
+            MatterLawyer.deleted_at.is_(None)).exists())
     if status_filter is not None:
         query = query.where(Matter.status == status_filter)
     if case_type is not None:
         query = query.where(Case.case_type == case_type)
     query = query.order_by(Matter.created_at.desc(), Matter.id).limit(page.limit).offset(page.offset)
     rows = db.execute(query).all()
-    ids = [case.id for _, case in rows]
-    stages = current_stages(db, auth.office_id, ids)
-    sessions = next_sessions(db, auth.office_id, ids)
-    return [case_out(matter, case, stages.get(case.id), sessions.get(case.id)) for matter, case in rows]
+    computed = computed_fields(db, auth, [case.id for _, case in rows])
+    return [case_out(matter, case, computed[case.id]) for matter, case in rows]
 
 
 @router.post("", response_model=CaseOut, status_code=status.HTTP_201_CREATED)
@@ -115,6 +143,10 @@ def create_case(
     db.add(case)
     audit_create(db, auth, matter)
     audit_create(db, auth, case)
+    if body.client_id is not None:
+        link_client(db, auth, matter.id, body.client_id, is_principal=True)
+    if body.lawyer_id is not None:
+        link_lawyer(db, auth, matter.id, body.lawyer_id, LawyerRole.principal)
     db.commit()
     db.refresh(matter)
     db.refresh(case)

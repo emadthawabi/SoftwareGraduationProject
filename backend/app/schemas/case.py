@@ -7,6 +7,7 @@ from pydantic import Field
 from app.models.case import CaseType, FeesPayer
 from app.models.matter import MatterStatus
 from app.schemas.common import InModel, LongText, Money, OutModel, PatchModel
+from app.schemas.matter_people import PersonRef
 from app.schemas.session import SessionSummary
 from app.schemas.stage import StageSummary
 
@@ -28,6 +29,8 @@ class CaseCreate(InModel):
     claim_value: Money | None = None
     estimated_fees: Money | None = None
     fees_payer: FeesPayer | None = None
+    client_id: uuid.UUID | None = None
+    lawyer_id: uuid.UUID | None = None
 
 
 class CaseUpdate(PatchModel):
@@ -67,5 +70,7 @@ class CaseOut(OutModel):
     fees_payer: FeesPayer | None
     current_stage: StageSummary | None = None
     next_session: SessionSummary | None = None
+    principal_client: PersonRef | None = None
+    principal_lawyer: PersonRef | None = None
     created_at: datetime
     updated_at: datetime

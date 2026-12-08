@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,8 @@ from app.api.common import Page, apply_changes, get_or_404, like, page_params, s
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.models.client import Client
+from app.models.matter import Matter
+from app.models.shared import MatterClient
 from app.schemas.client import ClientCreate, ClientOut, ClientUpdate
 from app.services.audit import audit_create, audit_update, snapshot
 
@@ -79,5 +81,12 @@ def delete_client(
     db: Session = Depends(get_db),
 ):
     client = get_or_404(db, auth, Client, client_id, "Client not found")
+    linked = db.scalar(
+        select(MatterClient.id)
+        .join(Matter, Matter.id == MatterClient.matter_id)
+        .where(MatterClient.client_id == client.id, MatterClient.deleted_at.is_(None), Matter.deleted_at.is_(None))
+    )
+    if linked is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Client is linked to a file; unlink it first")
     soft_delete(db, auth, client)
     db.commit()

@@ -8,6 +8,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import AuthContext
+from app.models.matter import Matter
+from app.models.office import User
 from app.services.audit import audit_delete, snapshot
 
 
@@ -47,6 +49,10 @@ def get_or_404(db: Session, auth: AuthContext, model: Any, obj_id: uuid.UUID, de
     return obj
 
 
+def load_matter(db: Session, auth: AuthContext, matter_id: uuid.UUID) -> Matter:
+    return get_or_404(db, auth, Matter, matter_id, "Matter not found")
+
+
 def ensure_unique(db: Session, auth: AuthContext, column: Any, value: Any, detail: str,
                   exclude_id: uuid.UUID | None = None) -> None:
     model = column.class_
@@ -73,3 +79,14 @@ def soft_delete(db: Session, auth: AuthContext, obj: Any) -> None:
 
 def unprocessable(detail: str) -> HTTPException:
     return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
+
+
+def check_lawyer(db: Session, auth: AuthContext, user_id: uuid.UUID, field: str) -> None:
+    found = db.scalar(select(User.id).where(
+        User.id == user_id,
+        User.office_id == auth.office_id,
+        User.deleted_at.is_(None),
+        User.is_active.is_(True),
+    ))
+    if found is None:
+        raise unprocessable(f"{field} must be an active user of this office")

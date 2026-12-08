@@ -8,13 +8,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.cases import load_case
-from app.api.common import Page, apply_changes, get_or_404, page_params, soft_delete, unprocessable, utcnow
+from app.api.common import (
+    Page,
+    apply_changes,
+    check_lawyer,
+    get_or_404,
+    page_params,
+    soft_delete,
+    unprocessable,
+    utcnow,
+)
 from app.api.stages import load_stage
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.models.case import Case, CourtSession, Judgment, SessionStatus, Stage
 from app.models.matter import Matter
-from app.models.office import User
 from app.schemas.session import (
     CalendarRow,
     JudgmentCreate,
@@ -46,17 +54,6 @@ def load_judgment(db: Session, auth: AuthContext, judgment_id: uuid.UUID) -> Jud
     judgment = get_or_404(db, auth, Judgment, judgment_id, "Judgment not found")
     load_stage(db, auth, judgment.stage_id)
     return judgment
-
-
-def check_lawyer(db: Session, auth: AuthContext, user_id: uuid.UUID, field: str) -> None:
-    found = db.scalar(select(User.id).where(
-        User.id == user_id,
-        User.office_id == auth.office_id,
-        User.deleted_at.is_(None),
-        User.is_active.is_(True),
-    ))
-    if found is None:
-        raise unprocessable(f"{field} must be an active user of this office")
 
 
 def check_session(db: Session, auth: AuthContext, session: CourtSession, changed: set[str]) -> None:

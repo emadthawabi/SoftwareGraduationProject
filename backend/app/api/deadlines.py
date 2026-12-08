@@ -6,7 +6,16 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.common import Page, apply_changes, get_or_404, page_params, soft_delete, unprocessable, utcnow
+from app.api.common import (
+    Page,
+    apply_changes,
+    get_or_404,
+    load_matter,
+    page_params,
+    soft_delete,
+    unprocessable,
+    utcnow,
+)
 from app.api.sessions import When
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
@@ -19,10 +28,6 @@ router = APIRouter(tags=["deadlines"])
 
 CALCULATION_INPUTS = {"starts_on", "duration_days"}
 due_on = func.coalesce(Deadline.approved_on, Deadline.calculated_on)
-
-
-def load_matter(db: Session, auth: AuthContext, matter_id: uuid.UUID) -> Matter:
-    return get_or_404(db, auth, Matter, matter_id, "Matter not found")
 
 
 def load_deadline(db: Session, auth: AuthContext, deadline_id: uuid.UUID) -> Deadline:
