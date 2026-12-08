@@ -1,0 +1,75 @@
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+from fastapi import HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.security import AuthContext
+from app.services.audit import audit_delete, snapshot
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+@dataclass(frozen=True)
+class Page:
+    q: str | None
+    limit: int
+    offset: int
+
+
+def page_params(
+    q: str | None = Query(default=None, max_length=200),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> Page:
+    q = q.strip() if q else None
+    return Page(q=q or None, limit=limit, offset=offset)
+
+
+def like(q: str) -> str:
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def get_or_404(db: Session, auth: AuthContext, model: Any, obj_id: uuid.UUID, detail: str = "Not found") -> Any:
+    obj = db.scalar(select(model).where(
+        model.id == obj_id,
+        model.office_id == auth.office_id,
+        model.deleted_at.is_(None),
+    ))
+    if obj is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail)
+    return obj
+
+
+def ensure_unique(db: Session, auth: AuthContext, column: Any, value: Any, detail: str,
+                  exclude_id: uuid.UUID | None = None) -> None:
+    model = column.class_
+    query = select(model.id).where(model.office_id == auth.office_id, column == value)
+    if exclude_id is not None:
+        query = query.where(model.id != exclude_id)
+    if db.scalar(query) is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail)
+
+
+def apply_changes(obj: Any, changes: dict[str, Any], auth: AuthContext) -> None:
+    for field, value in changes.items():
+        setattr(obj, field, value)
+    if changes:
+        obj.updated_by = auth.user_id
+
+
+def soft_delete(db: Session, auth: AuthContext, obj: Any) -> None:
+    before = snapshot(obj)
+    obj.deleted_at = utcnow()
+    obj.updated_by = auth.user_id
+    audit_delete(db, auth, obj, before)
+
+
+def unprocessable(detail: str) -> HTTPException:
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)

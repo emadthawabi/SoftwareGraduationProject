@@ -95,3 +95,10 @@ def lawyer_client(seed):
     client = new_client()
     assert login(client, "lawyer@example.com").status_code == 200
     return client
+
+
+@pytest.fixture
+def other_client(seed):
+    client = new_client()
+    assert login(client, "other@example.com").status_code == 200
+    return client
