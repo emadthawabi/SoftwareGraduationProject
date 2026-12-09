@@ -1,5 +1,24 @@
 # Progress
 
+## Latest: penal-code reconciliation, 2026-12-09
+
+560 source records prepared:495 main provisions with19 separate insertions and
+65 archival amendment articles.492 eligible;94 held for later juvenile63art5,
+308/340 repealed with historical wording retained. All supplied acts incorporated;
+2020/2023 PDFs fully transcribed, evidence hashed, originals backed up. No penal
+database load or embeddings yet. Preview496 chunks, no size holds; token check
+pending. Load with --expect-searchable 492. See docs/PENAL_VERIFICATION.md.
+
+## Latest: penal-code source verification, 2026-12-09
+
+476 supplied main33 records now pass source comparison. Removed89 misparsed
+judgment-count titles and6 independently matched website-note prefixes; originals
+backed up.18 amendment-review holds and2 repealed historical records excluded;
+456 is partial eligibility, not a completed corpus. Saved19 source pages and
+reviewed2020/2023 PDF scope; full transcription and missing insertions remain.
+No database loading or embeddings. Next: operative consolidation/applicability
+review. Details and evidence locations: docs/PENAL_VERIFICATION.md.
+
 ## Latest: criminal procedure source verification, 2026-12-09
 
 COMPLETED temporal preparation: all19 act2165 articles transcribed and checked;
