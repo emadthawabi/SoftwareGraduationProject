@@ -1,8 +1,9 @@
 import uuid
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy import select
 
+from app.api.common import office_today
 from app.models.audit import AuditAction, AuditLog
 from app.models.case import Deadline
 from tests.test_cases import create as create_case
@@ -14,7 +15,7 @@ DEADLINE = {"kind": "appeal", "affected_party": "الموكل", "trigger_event":
 
 
 def day(offset: int) -> str:
-    return (date.today() + timedelta(days=offset)).isoformat()
+    return (office_today() + timedelta(days=offset)).isoformat()
 
 
 def add(client, matter_id, **overrides):

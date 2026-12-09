@@ -1,12 +1,14 @@
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from fastapi import HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import AuthContext
 from app.models.matter import Matter
 from app.models.office import User
@@ -15,6 +17,10 @@ from app.services.audit import audit_delete, snapshot
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def office_today() -> date:
+    return datetime.now(ZoneInfo(settings.office_timezone)).date()
 
 
 @dataclass(frozen=True)

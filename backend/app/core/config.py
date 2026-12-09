@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     lockout_attempts: int = 5
     lockout_minutes: int = 15
     cookie_secure: bool = True
+    office_timezone: str = "Asia/Hebron"
 
 
 settings = Settings()

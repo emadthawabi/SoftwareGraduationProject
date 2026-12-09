@@ -11,10 +11,10 @@ from app.api.common import (
     apply_changes,
     get_or_404,
     load_matter,
+    office_today,
     page_params,
     soft_delete,
     unprocessable,
-    utcnow,
 )
 from app.api.sessions import When
 from app.core.security import AuthContext, require_password_changed
@@ -79,7 +79,7 @@ def list_office_deadlines(
         .join(Matter, Matter.id == Deadline.matter_id)
         .where(Deadline.office_id == auth.office_id, Deadline.deleted_at.is_(None), Matter.deleted_at.is_(None))
     )
-    today = utcnow().date()
+    today = office_today()
     if when == When.upcoming:
         query = query.where(due_on >= today, Deadline.status != DeadlineStatus.closed)
         query = query.order_by(due_on, Deadline.id)
