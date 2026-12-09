@@ -9,7 +9,7 @@ from psycopg.rows import dict_row
 
 from legal_rag.db import connect
 from legal_rag.embed import DIMENSIONS, MODEL, PROFILE, normalize_vector, retry_call
-from legal_rag.validate_tokens import GeminiCounter, SAFE_LIMITS
+from legal_rag.validate_tokens import SAFE_LIMITS, GeminiCounter
 
 
 def embed_question(client, question):

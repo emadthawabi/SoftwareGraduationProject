@@ -1,5 +1,29 @@
 # Agent handoff — current state
 
+LATEST penal_code reconciliation2026-12-09 supersedes missing-act/18-hold counts:
+560 units,495 main33 provisions including19 insertions,65 archival act records,
+492 eligible. Only94 held (later juvenile63art5 conflicts with old9-year text);
+308/340 repealed with historical_text. Full546/1570 PDFs transcribed and hashed;
+all supplied HTML act records preserved. Ordinary20/407 unchanged;20bis,5 letters
+after27 and13 after407 have separate IDs/suffixes. 213/223 remain source archives
+but inserted407 provisions are created only once. Current West Bank scope retained.
+reconcile_penal rebuilds from *.before-reconciliation.jsonl; keep these. Baseline
+verify_penal refuses the reconciled corpus. Preview496 chunks all size-ready;
+token validation still required. No penal load or embeddings yet. Next:
+python -m legal_rag.load data/corpus/penal_code --expect-searchable 492.
+See docs/PENAL_VERIFICATION.md for scope/evidence/remaining juvenile hold.
+
+LATEST penal_code source review2026-12-09:19 metadata docs,476 main33 units,
+all476 verified_html against saved structural HTML and9 explicit supplied
+amendment reconstructions. verify_penal repaired89 judgment-count titles and6
+website-alert prefixes with backups/audit; genuine legal wording preserved.
+18 current-law holds plus2 repealed historical records remain excluded;456
+partially eligible, NOT final/load-ready. Full2020/2023 PDFs visually reviewed
+for scope but not transcribed; inserted20bis/27 letters/407 letters missing.
+213/223 are identical source copies of one1995 order, no unit rows to deduplicate.
+Next: operative consolidation and applicability review before load/chunk/embed.
+See docs/PENAL_VERIFICATION.md. No DB or embedding changes in this review.
+
 LATEST 2026-12-09 temporal preparation supersedes the missing-transcription/hold
 statements below. criminal_2026_text.py contains all19 reviewed2165 articles;
 reconcile_criminal builds pre/post-commencement versions from immutable
