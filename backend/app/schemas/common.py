@@ -12,6 +12,11 @@ Money = Annotated[
     Field(ge=0, max_digits=14, decimal_places=2),
     AfterValidator(lambda value: value.quantize(CENTS)),
 ]
+PositiveMoney = Annotated[
+    Decimal,
+    Field(gt=0, max_digits=14, decimal_places=2),
+    AfterValidator(lambda value: value.quantize(CENTS)),
+]
 LongText = Annotated[str, Field(max_length=10000)]
 
 

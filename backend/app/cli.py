@@ -9,6 +9,7 @@ from app.db.session import SessionLocal
 from app.models.audit import AuditAction
 from app.models.office import Office, User, UserRole
 from app.services.audit import snapshot, write_audit
+from app.services.default_lists import add_default_lists
 
 MIN_PASSWORD_LENGTH = 8
 
@@ -47,8 +48,19 @@ def create_admin(office_name: str, name: str, email: str) -> int:
         db.flush()
         write_audit(db, office_id=office.id, user_id=None, table_name="users", record_id=user.id,
                     action=AuditAction.create, after=snapshot(user))
+        add_default_lists(db, office.id)
         db.commit()
         print(f"Created office '{office.name}' and admin {user.email}.")
+    return 0
+
+
+def seed_lists() -> int:
+    with SessionLocal() as db:
+        offices = db.scalars(select(Office).order_by(Office.created_at, Office.id)).all()
+        for office in offices:
+            added = add_default_lists(db, office.id)
+            print(f"{office.name}: added {added} list item(s).")
+        db.commit()
     return 0
 
 
@@ -59,9 +71,12 @@ def main() -> int:
     admin.add_argument("--office-name", required=True)
     admin.add_argument("--name", required=True)
     admin.add_argument("--email", required=True)
+    commands.add_parser("seed-lists", help="Add the default expense categories to every office that lacks them")
     args = parser.parse_args()
     if args.command == "create-admin":
         return create_admin(args.office_name, args.name, args.email)
+    if args.command == "seed-lists":
+        return seed_lists()
     return 1
 
 
