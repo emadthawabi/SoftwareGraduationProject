@@ -1,5 +1,35 @@
 # Progress
 
+## Latest: criminal procedure source verification, 2026-12-09
+
+COMPLETED temporal preparation: all19 act2165 articles transcribed and checked;
+pre/post-commencement derived corpora saved, with separate313 bis identity and
+historical wording preserved. Active corpus588 records;503 eligible units and
+503 preview chunks, no size holds. Migration008 applied for validity dates and
+current_units/date-filtered vector links. All85 tests pass with DB checks enabled.
+No criminal source load or embeddings yet. Load with --expect-searchable 503;
+then chunk/token/embed. Earlier hold counts and
+missing-transcription notes below are history. See docs/CRIMINAL_VERIFICATION.md.
+
+Follow-up: resolved misplaced holds on ordinary313,369,486 with no text changes.
+2026 act12 inserts313 bis separately and does not replace ordinary313 or486.
+Saved all16 specific amendment operations and PDF page references in the source
+report. Current counts:15 main-law holds and488 eligible units. Missing2026
+transcription and dated consolidation remain the next work; no load/embedding.
+Validated loader eligibility, preserved text, unique IDs, separate bis operation,
+retained holds and source-check rejection of changed legal wording. The figures
+in the original review paragraph below describe its earlier snapshot.
+
+569 unique records source-checked: 566 verified_html, 3 pdf_transcribed_checked.
+Legal text preserved; backups and per-record source-comparison evidence saved.
+18 main-law records remain held; 66 amendment/repeal-act records archived from
+current retrieval; 485 currently eligible. Source fidelity does not establish
+amendment completeness. Act2165 is metadata-only and not yet in force on review
+date (article19: 90 days after 2026-10-20 publication). Temporal reconciliation,
+2026 transcription and inserted313 bis remain pending before field completion.
+No database load or embeddings performed. 82 offline tests: 79 pass, 3 DB skips.
+See docs/CRIMINAL_VERIFICATION.md and legal_rag/verify_criminal.py.
+
 Last updated: 2026-11-26
 
 ## Current state (read before historical entries)

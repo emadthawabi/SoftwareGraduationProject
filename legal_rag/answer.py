@@ -207,7 +207,7 @@ def direct_article_request(question, domain):
         conn.execute("SET TRANSACTION READ ONLY")
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute("""SELECT l.maqam_id, l.title AS document_title, l.domain
-                FROM units u JOIN legislation l ON l.maqam_id=u.maqam_id
+                FROM current_units u JOIN legislation l ON l.maqam_id=u.maqam_id
                 WHERE u.kind='article' AND u.article_no=%s AND u.article_suffix='' AND u.searchable
                   AND l.domain=COALESCE(NULLIF(%s, 'all'), l.domain)
                   AND l.superseded_by IS NULL AND l.jurisdiction IS DISTINCT FROM 'repealed'

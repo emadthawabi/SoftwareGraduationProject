@@ -91,7 +91,7 @@ UNIT_COLS = (
     "paragraphs", "paragraph_kind", "text_source", "verification", "pdf_compared", "flags",
     "judgment_count", "source_page_url", "source_item_url", "source_item_id", "raw_snapshot",
     "transcription", "sha256", "snapshot_date", "searchable", "article_suffix",
-    "article_status", "historical_text", "amendment_provenance",
+    "article_status", "historical_text", "amendment_provenance", "valid_from", "valid_until",
 )
 
 
@@ -106,6 +106,7 @@ def unit_row(u: dict, searchable: bool) -> tuple:
         u["transcription"], u["sha256"], u["snapshot_date"], searchable,
         u.get("article_suffix") or "", u.get("article_status"), u.get("historical_text"),
         Jsonb(u.get("amendment_provenance") or []),
+        u.get("valid_from"), u.get("valid_until"),
     )
 
 

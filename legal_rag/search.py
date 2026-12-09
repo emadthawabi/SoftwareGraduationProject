@@ -42,7 +42,7 @@ WITH tokens AS (
                         ts_rank_cd(c.search_vector, query.terms) DESC, c.chunk_index
            ) AS unit_rank
     FROM chunks c
-    JOIN units u ON u.unit_id = c.unit_id
+    JOIN current_units u ON u.unit_id = c.unit_id
     JOIN legislation l ON l.maqam_id = u.maqam_id
     CROSS JOIN query
     WHERE l.domain = COALESCE(NULLIF(%s, 'all'), l.domain)
@@ -96,7 +96,7 @@ SELECT u.unit_id, u.text, u.article_no, u.article_title,
        l.maqam_id, l.title AS document_title, l.number AS document_number,
        l.year AS document_year, u.verification, u.flags AS warnings,
        COALESCE(u.source_item_url, u.source_page_url, l.pdf_url) AS source_url
-FROM units u JOIN legislation l ON l.maqam_id = u.maqam_id
+FROM current_units u JOIN legislation l ON l.maqam_id = u.maqam_id
 WHERE l.maqam_id = %s AND u.article_no = %s
   AND l.domain = COALESCE(NULLIF(%s, 'all'), l.domain)
   AND u.kind = 'article' AND u.searchable

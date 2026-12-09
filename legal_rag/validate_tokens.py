@@ -124,7 +124,7 @@ def read_database(domain):
                        c.embedding_ready, c.requires_parent_context, c.warnings,
                        (u.searchable AND l.superseded_by IS NULL
                         AND l.jurisdiction IS DISTINCT FROM 'repealed') AS source_searchable
-                FROM chunks c JOIN units u ON u.unit_id = c.unit_id
+                FROM chunks c JOIN current_units u ON u.unit_id = c.unit_id
                 JOIN legislation l ON l.maqam_id = u.maqam_id
                 WHERE l.domain = %s ORDER BY c.unit_id, c.chunk_index
             """, (domain,))
