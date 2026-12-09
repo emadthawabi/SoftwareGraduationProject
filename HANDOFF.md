@@ -1,5 +1,45 @@
 # Agent handoff — current state
 
+LATEST 2026-12-09 temporal preparation supersedes the missing-transcription/hold
+statements below. criminal_2026_text.py contains all19 reviewed2165 articles;
+reconcile_criminal builds pre/post-commencement versions from immutable
+units.before-temporal.jsonl and writes today only. Current corpus588 units,
+503 eligible,503 preview chunks, no size holds; all15 remaining amendment holds
+resolved by retaining current wording with valid_until2027-01-18. Ordinary313
+unchanged; separate313:bis exists only in derived post-commencement version.
+Future repeal245/247/306 preserves historical_text. Future corpus589 records,
+501 eligible on commencement date. All85 tests pass with DB checks enabled.
+Migration008 APPLIED to project DB: validity columns/current_units view and
+date-filtered chunk_embeddings. Search, exact lookup and article clarification
+use current_units; bounds evaluated in Asia/Hebron. Criminal corpus NOT LOADED,
+no new vectors generated. Next user command: python -m legal_rag.load
+data/corpus/criminal_procedure --expect-searchable 503.
+Then chunk/token/embed separately. See docs/CRIMINAL_VERIFICATION.md.
+Do NOT rerun baseline verify_criminal on reconciled corpus (it now refuses).
+
+LATEST follow-up 2026-12-09: reviewed2026 operation map now recorded in
+verify_criminal.FUTURE_OPERATIONS with one-based PDF pages. Removed misplaced
+amendment holds ONLY on ordinary313,369,486 after source matches; text unchanged.
+313 bis remains a missing separate future insertion. Now15 main-law holds,
+488 eligible,569 source-verified. Re-running verify_criminal preserves these
+decisions. 2026 transcription/dated versions still pending; no DB changes.
+Validated loader eligibility, unique IDs, counts, retained holds and rejection
+of altered legal text. Earlier18-hold/485-eligible figures below are historical.
+
+LATEST 2026-12-09 criminal_procedure source review: 569 unique units after removing
+11 repeated IDs (originals and removed variants archived). verify_criminal compares
+saved Maqam HTML by item ID, checks reviewed 2014/2018 operative reconstructions,
+and pins three visually checked 1373 repeal-act PDF bodies. Applied 566 verified_html
+and 3 pdf_transcribed_checked labels without changing legal text. Source fidelity is
+NOT current-law completeness. 18 main-law units remain on amendment review hold;
+66 amendment/repeal-act units are archival-only. Current eligibility: 485 units.
+2026 act2165 has no transcribed units: PDF article19 delays commencement 90 days
+after publication 2026-10-20 (90-day date 2027-01-18). It is not yet effective on
+review date; premature repealed labels245/247/306 changed to amendment_pending.
+Do not load/embed this field as complete. Next: temporal reconciliation and missing
+313 bis/2026 transcription. See docs/CRIMINAL_VERIFICATION.md. No DB writes or API
+embedding calls. Offline tests: 82 run, 79 passed, 3 optional DB tests skipped.
+
 Updated: 2026-11-26. This is a working summary, not the full chat transcript.
 Read AGENTS.md and verify the repository/database before making changes.
 

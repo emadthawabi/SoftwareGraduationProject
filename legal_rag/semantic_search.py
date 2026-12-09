@@ -50,7 +50,7 @@ def retrieve(vector, domain="labour", limit=5):
                                ORDER BY e.embedding <=> %s::vector, c.chunk_index) AS unit_rank
                     FROM chunk_embeddings e
                     JOIN chunks c ON c.chunk_id = e.chunk_id
-                    JOIN units u ON u.unit_id = c.unit_id
+                    JOIN current_units u ON u.unit_id = c.unit_id
                     JOIN legislation l ON l.maqam_id = u.maqam_id
                     WHERE e.domain = COALESCE(NULLIF(%s, 'all'), e.domain)
                       AND e.provider = %s AND e.model = %s

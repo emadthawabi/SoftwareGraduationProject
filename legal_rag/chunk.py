@@ -158,7 +158,7 @@ def build_chunks(unit, legislation, domain, max_chars=1500):
                         groups.append((prefix + current, current_labels, "paragraph_group", False))
                         current, current_labels = "", []
                     paragraph = (unit.get("paragraphs") or [])[labels.index(label)]
-                    if domain in {"companies", "civil_and_commercial_procedure"} and paragraph.get("items"):
+                    if domain in {"companies", "civil_and_commercial_procedure", "criminal_procedure"} and paragraph.get("items"):
                         # Keep each child list under the complete parent introduction.
                         # These are contextual excerpts; retrieval returns full parent text.
                         for passage in nested_passages(span, prefix, max_chars):
@@ -194,7 +194,7 @@ def build_chunks(unit, legislation, domain, max_chars=1500):
             "requires_parent_context": continuation,
             "embedding_ready": unit["kind"] != "attachment" and len(content) <= max_chars,
             "input_hash": hashlib.sha256(embedding_input.encode("utf-8")).hexdigest(),
-            "chunker_version": f"{'nested-context-v3' if domain == 'civil_and_commercial_procedure' else 'companies-nested-v3' if domain == 'companies' else VERSION}:max_chars={max_chars}",
+            "chunker_version": f"{'nested-context-v3' if domain in {'civil_and_commercial_procedure', 'criminal_procedure'} else 'companies-nested-v3' if domain == 'companies' else VERSION}:max_chars={max_chars}",
             "warnings": sorted(
                 {str(w) for w in warnings}
                 | ({"oversized_passage"} if len(content) > max_chars else set())
