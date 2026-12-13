@@ -25,7 +25,7 @@ from app.models.case import Case
 from app.models.client import Client
 from app.models.execution import Exec, ExecDebtor, ExecDisbursement, ExecPayment
 from app.models.matter import Matter, MatterStatus, MatterType
-from app.models.shared import LawyerRole, MatterClient, MatterLawyer
+from app.models.shared import LawyerRole, MatterClient, MatterLawyer, TaskKind
 from app.schemas.execs import (
     EXEC_FIELDS,
     MATTER_FIELDS,
@@ -38,14 +38,8 @@ from app.schemas.execs import (
     ExecUpdate,
 )
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
-from app.services.execs import (
-    debtor_names,
-    last_procedures,
-    money,
-    money_totals,
-    next_requests,
-    remaining,
-)
+from app.services.execs import debtor_names, money, money_totals, remaining
+from app.services.matter_summary import last_procedures, next_tasks
 from app.services.matter_people import principal_clients, principal_lawyers
 
 router = APIRouter(tags=["enforcement files"])
@@ -68,7 +62,7 @@ def computed_fields(db: Session, auth: AuthContext, rows: list[tuple[Matter, Exe
     parts = {
         "principal_client": principal_clients(db, auth.office_id, ids),
         "principal_lawyer": principal_lawyers(db, auth.office_id, ids),
-        "next_request": next_requests(db, auth.office_id, ids),
+        "next_request": next_tasks(db, auth.office_id, ids, TaskKind.request),
         "last_procedure": last_procedures(db, auth.office_id, ids),
     }
     debtors = debtor_names(db, auth.office_id, ids)

@@ -1,8 +1,8 @@
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.api.common import (
@@ -20,7 +20,8 @@ from app.api.common import (
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.models.case import Stage
-from app.models.matter import Matter
+from app.models.matter import Matter, MatterStatus
+from app.models.office import User
 from app.models.shared import Procedure, RequiredItem, RequiredItemStatus, Task, TaskKind, TaskStatus
 from app.schemas.matter_items import (
     ProcedureCreate,
@@ -30,9 +31,11 @@ from app.schemas.matter_items import (
     RequiredOut,
     RequiredUpdate,
     TaskCreate,
+    TaskDoneOut,
     TaskOut,
     TaskRow,
     TaskUpdate,
+    WorkloadRow,
 )
 from app.services.audit import audit_create, audit_update, snapshot
 
@@ -250,6 +253,28 @@ def list_office_tasks(
     return rows
 
 
+@router.get("/tasks/workload", response_model=list[WorkloadRow])
+def task_workload(
+    auth: AuthContext = Depends(require_password_changed),
+    db: Session = Depends(get_db),
+):
+    """Open and overdue tasks per active user, on files that are not closed, archived or deleted."""
+    overdue = case((Task.due_on < office_today(), 1), else_=0)
+    counts = db.execute(
+        select(Task.assignee_id, func.count(), func.sum(overdue))
+        .join(Matter, Matter.id == Task.matter_id)
+        .where(Task.office_id == auth.office_id, Task.deleted_at.is_(None), Task.status == TaskStatus.pending,
+               Task.assignee_id.is_not(None), Matter.deleted_at.is_(None), Matter.archived_at.is_(None),
+               Matter.status != MatterStatus.closed)
+        .group_by(Task.assignee_id)
+    ).all()
+    by_user = {user_id: (total, int(late or 0)) for user_id, total, late in counts}
+    users = db.scalars(select(User).where(User.office_id == auth.office_id, User.is_active.is_(True),
+                                          User.deleted_at.is_(None)).order_by(User.name, User.id)).all()
+    return [{"user_id": u.id, "name": u.name, "role": u.role, "open_tasks": by_user.get(u.id, (0, 0))[0],
+             "overdue_tasks": by_user.get(u.id, (0, 0))[1]} for u in users]
+
+
 @router.get("/matters/{matter_id}/tasks", response_model=list[TaskOut])
 def list_tasks(
     matter_id: uuid.UUID,
@@ -307,6 +332,28 @@ def update_task(
         check_attachment(db, auth, task.attachment_id, task.matter_id, "attachment_id")
     stamp_tick(task, task.status == TaskStatus.done, "done_on")
     return update_item(db, auth, task, before)
+
+
+@router.post("/tasks/{item_id}/done-as-procedure", response_model=TaskDoneOut)
+def complete_as_procedure(
+    item_id: uuid.UUID,
+    auth: AuthContext = Depends(require_password_changed),
+    db: Session = Depends(get_db),
+):
+    """Tick the task done today and record a procedure with the same text, in one step."""
+    task = load_item(db, auth, Task, item_id, "Task not found")
+    if task.status == TaskStatus.done:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Task is already done")
+    before = snapshot(task)
+    apply_changes(task, {"status": TaskStatus.done, "done_on": office_today()}, auth)
+    audit_update(db, auth, task, before)
+    procedure = new_item(Procedure, auth, task.matter_id, {"text": task.text, "done_on": task.done_on})
+    db.add(procedure)
+    audit_create(db, auth, procedure)
+    db.commit()
+    db.refresh(task)
+    db.refresh(procedure)
+    return {"task": task, "procedure": procedure}
 
 
 @router.delete("/tasks/{item_id}", status_code=status.HTTP_204_NO_CONTENT)

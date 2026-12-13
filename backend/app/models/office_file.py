@@ -89,7 +89,7 @@ class LandDetails(StandardMixin, Base):
     parcel_no: Mapped[str | None] = mapped_column(String(50))                   # رقم القطعة
     basin_no: Mapped[str | None] = mapped_column(String(50))                    # رقم الحوض
     area_name: Mapped[str | None] = mapped_column(String(200))                  # المنطقة / القرية
-    # OPEN: unit not given (m² or dunum).
+    # In square metres (decided 2026-12-13); the interface may show dunums (1 dunum = 1000 m²).
     size: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))                # المساحة
     # OPEN: free text for now (registration, partition, ownership transfer...).
     procedure_type: Mapped[str | None] = mapped_column(String(100))             # نوع الإجراء

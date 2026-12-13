@@ -4,6 +4,7 @@ from datetime import date, datetime
 from pydantic import Field
 
 from app.models.matter import MatterType
+from app.models.office import UserRole
 from app.models.shared import RequiredItemStatus, TaskKind, TaskStatus
 from app.schemas.common import InModel, OutModel, PatchModel
 
@@ -104,3 +105,16 @@ class TaskRow(TaskOut):
     matter_type: MatterType
     matter_title: str
     internal_no: str
+
+
+class TaskDoneOut(OutModel):
+    task: TaskOut
+    procedure: ProcedureOut
+
+
+class WorkloadRow(OutModel):
+    user_id: uuid.UUID
+    name: str
+    role: UserRole
+    open_tasks: int
+    overdue_tasks: int

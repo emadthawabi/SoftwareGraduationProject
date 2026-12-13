@@ -8,7 +8,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.execution import ExecDebtor, ExecDisbursement, ExecPayment
-from app.models.shared import Procedure, Task, TaskKind, TaskStatus
 
 CENTS = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -60,38 +59,4 @@ def debtor_names(db: Session, office_id: uuid.UUID, exec_ids: Iterable[uuid.UUID
     ).all()
     for exec_id, debtor_id, name in rows:
         result[exec_id].append({"id": debtor_id, "name": name})
-    return result
-
-
-def next_requests(db: Session, office_id: uuid.UUID, matter_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, dict]:
-    """The pending request task due soonest (الطلب الذي يجب تقديمه)."""
-    ids = list(matter_ids)
-    if not ids:
-        return {}
-    rows = db.scalars(
-        select(Task)
-        .where(Task.office_id == office_id, Task.matter_id.in_(ids), Task.deleted_at.is_(None),
-               Task.kind == TaskKind.request, Task.status == TaskStatus.pending)
-        .order_by(Task.due_on.is_(None), Task.due_on, Task.created_at, Task.id)
-    ).all()
-    result: dict[uuid.UUID, dict] = {}
-    for task in rows:
-        result.setdefault(task.matter_id, {"id": task.id, "text": task.text, "due_on": task.due_on})
-    return result
-
-
-def last_procedures(db: Session, office_id: uuid.UUID, matter_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, dict]:
-    """The latest procedure done (آخر إجراء تم)."""
-    ids = list(matter_ids)
-    if not ids:
-        return {}
-    rows = db.scalars(
-        select(Procedure)
-        .where(Procedure.office_id == office_id, Procedure.matter_id.in_(ids), Procedure.deleted_at.is_(None))
-        .order_by(Procedure.done_on.desc(), Procedure.created_at.desc(), Procedure.id)
-    ).all()
-    result: dict[uuid.UUID, dict] = {}
-    for procedure in rows:
-        result.setdefault(procedure.matter_id, {"id": procedure.id, "text": procedure.text,
-                                                "done_on": procedure.done_on})
     return result

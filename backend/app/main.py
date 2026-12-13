@@ -12,6 +12,7 @@ from app.api import (
     lists,
     matter_items,
     matter_people,
+    office_files,
     sessions,
     stages,
     users,
@@ -33,6 +34,7 @@ app.include_router(expenses.router, prefix="/api")
 app.include_router(attachments.router, prefix="/api")
 app.include_router(execs.router, prefix="/api")
 app.include_router(exec_money.router, prefix="/api")
+app.include_router(office_files.router, prefix="/api")
 
 
 @app.get("/api/health")
