@@ -34,6 +34,24 @@ def check_client(db: Session, auth: AuthContext, client_id: uuid.UUID) -> Client
     return client
 
 
+def check_file_client(db: Session, auth: AuthContext, matter_id: uuid.UUID, client_id: uuid.UUID) -> None:
+    """The client must be linked to the file (and not deleted)."""
+    found = db.scalar(select(MatterClient.id).join(Client, Client.id == MatterClient.client_id).where(
+        MatterClient.matter_id == matter_id, MatterClient.client_id == client_id,
+        MatterClient.office_id == auth.office_id, MatterClient.deleted_at.is_(None),
+        Client.deleted_at.is_(None)))
+    if found is None:
+        raise unprocessable("client_id must be a client of this file")
+
+
+def default_client(db: Session, auth: AuthContext, matter_id: uuid.UUID) -> uuid.UUID:
+    """The file's principal client, used when no client is given."""
+    principals = current_principal_clients(db, auth.office_id, matter_id)
+    if not principals:
+        raise unprocessable("client_id is required: the file has no principal client")
+    return principals[0].client_id
+
+
 def set_field(db: Session, auth: AuthContext, obj: Any, field: str, value: Any) -> None:
     before = snapshot(obj)
     setattr(obj, field, value)

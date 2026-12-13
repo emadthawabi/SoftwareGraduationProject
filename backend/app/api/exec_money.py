@@ -16,12 +16,12 @@ from app.api.common import (
     unprocessable,
 )
 from app.api.execs import load_exec
+from app.api.matter_people import check_file_client, default_client
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.models.client import Client
 from app.models.execution import ExecDisbursement, ExecPayment
 from app.models.office import User
-from app.models.shared import MatterClient
 from app.schemas.execs import (
     DisbursementCreate,
     DisbursementOut,
@@ -32,7 +32,6 @@ from app.schemas.execs import (
 )
 from app.services.audit import audit_create, audit_update, snapshot
 from app.services.execs import money_totals
-from app.services.matter_people import current_principal_clients
 
 router = APIRouter(tags=["enforcement money"])
 
@@ -148,15 +147,6 @@ def delete_payment(
 
 # ----- handovers to the client -----
 
-def check_beneficiary(db: Session, auth: AuthContext, exec_id: uuid.UUID, client_id: uuid.UUID) -> None:
-    found = db.scalar(select(MatterClient.id).join(Client, Client.id == MatterClient.client_id).where(
-        MatterClient.matter_id == exec_id, MatterClient.client_id == client_id,
-        MatterClient.office_id == auth.office_id, MatterClient.deleted_at.is_(None),
-        Client.deleted_at.is_(None)))
-    if found is None:
-        raise unprocessable("client_id must be a client of this file")
-
-
 def disbursement_out(db: Session, item: ExecDisbursement) -> dict[str, Any]:
     data = DisbursementOut.model_validate(item).model_dump()
     data["client_name"] = db.scalar(select(Client.name).where(Client.id == item.client_id))
@@ -192,11 +182,8 @@ def create_disbursement(
     load_exec(db, auth, exec_id)
     data = body.model_dump()
     if data["client_id"] is None:
-        principals = current_principal_clients(db, auth.office_id, exec_id)
-        if not principals:
-            raise unprocessable("client_id is required: the file has no principal client")
-        data["client_id"] = principals[0].client_id
-    check_beneficiary(db, auth, exec_id, data["client_id"])
+        data["client_id"] = default_client(db, auth, exec_id)
+    check_file_client(db, auth, exec_id, data["client_id"])
     if data["handled_by_id"] is None:
         data["handled_by_id"] = auth.user_id
     else:
@@ -230,7 +217,7 @@ def update_disbursement(
     item = load_child(db, auth, ExecDisbursement, item_id, "Handover not found")
     changes = body.model_dump(exclude_unset=True)
     if "client_id" in changes and changes["client_id"] != item.client_id:
-        check_beneficiary(db, auth, item.exec_id, changes["client_id"])
+        check_file_client(db, auth, item.exec_id, changes["client_id"])
     if changes.get("handled_by_id") is not None and changes["handled_by_id"] != item.handled_by_id:
         check_lawyer(db, auth, changes["handled_by_id"], "handled_by_id")
     if "receipt_attachment_id" in changes:
