@@ -39,7 +39,7 @@ class Matter(StandardMixin, CurrencyMixin, Base):
 
     type: Mapped[MatterType] = mapped_column(text_enum(MatterType, 20))         # نوع الملف (قضية / تنفيذ / مكتب)
     title: Mapped[str] = mapped_column(String(300))                             # العنوان
-    # OPEN: numbering format is an open question; stored as text.
+    # Typed by the user for now (decided 2026-12-08); automatic numbering may come later.
     internal_no: Mapped[str] = mapped_column(String(50))                        # الرقم الداخلي (فريد داخل المكتب)
     status: Mapped[MatterStatus] = mapped_column(
         text_enum(MatterStatus, 20), default=MatterStatus.open, server_default=MatterStatus.open.value
