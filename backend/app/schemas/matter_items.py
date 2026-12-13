@@ -39,6 +39,7 @@ class RequiredCreate(InModel):
     due_on: date | None = None
     status: RequiredItemStatus = RequiredItemStatus.pending
     received_on: date | None = None
+    attachment_id: uuid.UUID | None = None
 
 
 class RequiredUpdate(PatchModel):
@@ -48,6 +49,7 @@ class RequiredUpdate(PatchModel):
     due_on: date | None = None
     status: RequiredItemStatus | None = None
     received_on: date | None = None
+    attachment_id: uuid.UUID | None = None
 
 
 class RequiredOut(OutModel):
@@ -69,6 +71,7 @@ class TaskCreate(InModel):
     due_on: date | None = None
     status: TaskStatus = TaskStatus.pending
     done_on: date | None = None
+    attachment_id: uuid.UUID | None = None
 
 
 class TaskUpdate(PatchModel):
@@ -80,6 +83,7 @@ class TaskUpdate(PatchModel):
     due_on: date | None = None
     status: TaskStatus | None = None
     done_on: date | None = None
+    attachment_id: uuid.UUID | None = None
 
 
 class TaskOut(OutModel):

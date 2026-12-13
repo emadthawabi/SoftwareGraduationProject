@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.api.common import (
     Page,
     apply_changes,
+    check_attachment,
     get_or_404,
     like,
     load_matter,
@@ -111,6 +112,7 @@ def add_expense(db: Session, auth: AuthContext, matter_id: uuid.UUID | None, bod
         load_matter(db, auth, matter_id)
     data = body.model_dump(include=set(ExpenseFields.model_fields))
     check_category(db, auth, data["category_id"])
+    check_attachment(db, auth, data["voucher_attachment_id"], matter_id, "voucher_attachment_id")
     data["spent_on"] = data["spent_on"] or office_today()
     expense = Expense(id=uuid.uuid4(), office_id=auth.office_id, matter_id=matter_id,
                       created_by=auth.user_id, updated_by=auth.user_id, **data)
@@ -226,6 +228,8 @@ def update_expense(
     changes = body.model_dump(exclude_unset=True)
     if changes.get("category_id") is not None and changes["category_id"] != expense.category_id:
         check_category(db, auth, changes["category_id"])
+    if "voucher_attachment_id" in changes:
+        check_attachment(db, auth, changes["voucher_attachment_id"], expense.matter_id, "voucher_attachment_id")
     before = snapshot(expense)
     apply_changes(expense, changes, auth)
     audit_update(db, auth, expense, before)

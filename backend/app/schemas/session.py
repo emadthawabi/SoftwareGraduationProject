@@ -24,6 +24,7 @@ class SessionCreate(InModel):
     notes: LongText | None = None
     postponement_reason: LongText | None = None
     decision: LongText | None = None
+    minutes_attachment_id: uuid.UUID | None = None
 
     _utc = field_validator("scheduled_at")(as_utc)
 
@@ -39,6 +40,7 @@ class SessionUpdate(PatchModel):
     notes: LongText | None = None
     postponement_reason: LongText | None = None
     decision: LongText | None = None
+    minutes_attachment_id: uuid.UUID | None = None
 
     _utc = field_validator("scheduled_at")(as_utc)
 
@@ -54,6 +56,7 @@ class SessionOut(OutModel):
     notes: str | None
     postponement_reason: str | None
     decision: str | None
+    minutes_attachment_id: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
 
@@ -83,6 +86,7 @@ class JudgmentCreate(InModel):
     issued_on: date
     result: LongText | None = None
     notified_on: date | None = None
+    copy_attachment_id: uuid.UUID | None = None
 
 
 class JudgmentUpdate(PatchModel):
@@ -92,6 +96,7 @@ class JudgmentUpdate(PatchModel):
     issued_on: date | None = None
     result: LongText | None = None
     notified_on: date | None = None
+    copy_attachment_id: uuid.UUID | None = None
 
 
 class JudgmentOut(OutModel):
@@ -101,5 +106,6 @@ class JudgmentOut(OutModel):
     issued_on: date
     result: str | None
     notified_on: date | None
+    copy_attachment_id: uuid.UUID | None
     created_at: datetime
     updated_at: datetime

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.common import (
     Page,
     apply_changes,
+    check_attachment,
     check_lawyer,
     get_or_404,
     load_matter,
@@ -172,6 +173,7 @@ def create_required(
 ):
     load_matter(db, auth, matter_id)
     item = new_item(RequiredItem, auth, matter_id, body.model_dump())
+    check_attachment(db, auth, item.attachment_id, matter_id, "attachment_id")
     stamp_tick(item, item.status == RequiredItemStatus.received, "received_on")
     return create_item(db, auth, item)
 
@@ -194,7 +196,10 @@ def update_required(
 ):
     item = load_item(db, auth, RequiredItem, item_id, "Required item not found")
     before = snapshot(item)
-    apply_changes(item, body.model_dump(exclude_unset=True), auth)
+    changes = body.model_dump(exclude_unset=True)
+    apply_changes(item, changes, auth)
+    if "attachment_id" in changes:
+        check_attachment(db, auth, item.attachment_id, item.matter_id, "attachment_id")
     stamp_tick(item, item.status == RequiredItemStatus.received, "received_on")
     return update_item(db, auth, item, before)
 
@@ -269,6 +274,7 @@ def create_task(
 ):
     load_matter(db, auth, matter_id)
     task = new_item(Task, auth, matter_id, body.model_dump())
+    check_attachment(db, auth, task.attachment_id, matter_id, "attachment_id")
     if task.assignee_id is not None:
         check_lawyer(db, auth, task.assignee_id, "assignee_id")
     stamp_tick(task, task.status == TaskStatus.done, "done_on")
@@ -297,6 +303,8 @@ def update_task(
     apply_changes(task, changes, auth)
     if changes.get("assignee_id") is not None:
         check_lawyer(db, auth, task.assignee_id, "assignee_id")
+    if "attachment_id" in changes:
+        check_attachment(db, auth, task.attachment_id, task.matter_id, "attachment_id")
     stamp_tick(task, task.status == TaskStatus.done, "done_on")
     return update_item(db, auth, task, before)
 

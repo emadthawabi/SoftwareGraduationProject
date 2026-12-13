@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import AuthContext
 from app.models.matter import Matter
+from app.models.shared import Attachment
 from app.models.office import User
 from app.services.audit import audit_delete, snapshot
 
@@ -96,3 +97,24 @@ def check_lawyer(db: Session, auth: AuthContext, user_id: uuid.UUID, field: str)
     ))
     if found is None:
         raise unprocessable(f"{field} must be an active user of this office")
+
+
+def check_attachment(db: Session, auth: AuthContext, attachment_id: uuid.UUID | None,
+                     matter_id: uuid.UUID | None, field: str) -> None:
+    """The attachment must be in this office and belong to the same file
+    (or, when matter_id is empty, be a general office document)."""
+    if attachment_id is None:
+        return
+    query = select(Attachment.id).where(
+        Attachment.id == attachment_id,
+        Attachment.office_id == auth.office_id,
+        Attachment.deleted_at.is_(None),
+    )
+    if matter_id is None:
+        query = query.where(Attachment.matter_id.is_(None), Attachment.client_id.is_(None))
+        detail = f"{field} must be a general office document"
+    else:
+        query = query.where(Attachment.matter_id == matter_id)
+        detail = f"{field} must be an attachment of the same file"
+    if db.scalar(query) is None:
+        raise unprocessable(detail)

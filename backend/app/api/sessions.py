@@ -11,6 +11,7 @@ from app.api.cases import load_case
 from app.api.common import (
     Page,
     apply_changes,
+    check_attachment,
     check_lawyer,
     get_or_404,
     page_params,
@@ -77,6 +78,10 @@ def check_session(db: Session, auth: AuthContext, session: CourtSession, changed
         ))
         if previous is None:
             raise unprocessable("previous_session_id must be a session of the same stage")
+
+
+def case_id_of(db: Session, stage_id: uuid.UUID) -> uuid.UUID:
+    return db.scalar(select(Stage.case_id).where(Stage.id == stage_id))
 
 
 def check_judgment(judgment: Judgment) -> None:
@@ -184,6 +189,7 @@ def create_session(
     session = CourtSession(id=uuid.uuid4(), stage_id=stage_id, office_id=auth.office_id,
                            created_by=auth.user_id, updated_by=auth.user_id, **data)
     check_session(db, auth, session, {k for k, v in data.items() if v is not None})
+    check_attachment(db, auth, session.minutes_attachment_id, case_id_of(db, stage_id), "minutes_attachment_id")
     db.add(session)
     audit_create(db, auth, session)
     db.commit()
@@ -212,6 +218,9 @@ def update_session(
     changes = body.model_dump(exclude_unset=True)
     apply_changes(session, changes, auth)
     check_session(db, auth, session, set(changes))
+    if "minutes_attachment_id" in changes:
+        check_attachment(db, auth, session.minutes_attachment_id, case_id_of(db, session.stage_id),
+                         "minutes_attachment_id")
     audit_update(db, auth, session, before)
     db.commit()
     db.refresh(session)
@@ -254,6 +263,7 @@ def create_judgment(
     judgment = Judgment(stage_id=stage_id, office_id=auth.office_id, created_by=auth.user_id,
                         updated_by=auth.user_id, **body.model_dump())
     check_judgment(judgment)
+    check_attachment(db, auth, judgment.copy_attachment_id, case_id_of(db, stage_id), "copy_attachment_id")
     db.add(judgment)
     audit_create(db, auth, judgment)
     db.commit()
@@ -279,8 +289,12 @@ def update_judgment(
 ):
     judgment = load_judgment(db, auth, judgment_id)
     before = snapshot(judgment)
-    apply_changes(judgment, body.model_dump(exclude_unset=True), auth)
+    changes = body.model_dump(exclude_unset=True)
+    apply_changes(judgment, changes, auth)
     check_judgment(judgment)
+    if "copy_attachment_id" in changes:
+        check_attachment(db, auth, judgment.copy_attachment_id, case_id_of(db, judgment.stage_id),
+                         "copy_attachment_id")
     audit_update(db, auth, judgment, before)
     db.commit()
     db.refresh(judgment)

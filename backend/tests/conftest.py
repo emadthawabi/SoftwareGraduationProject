@@ -1,4 +1,6 @@
+import atexit
 import os
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -21,6 +23,8 @@ def choose_database_url() -> str:
 
 os.environ["DATABASE_URL"] = choose_database_url()
 os.environ["JWT_SECRET"] = "test-secret-not-used-in-production-000000"
+os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="legal_office_storage_")
+atexit.register(shutil.rmtree, os.environ["STORAGE_DIR"], ignore_errors=True)
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

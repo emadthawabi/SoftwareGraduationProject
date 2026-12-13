@@ -2,7 +2,8 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+ENV_FILE = BACKEND_DIR / ".env"
 
 
 class Settings(BaseSettings):
@@ -17,6 +18,8 @@ class Settings(BaseSettings):
     lockout_minutes: int = 15
     cookie_secure: bool = True
     office_timezone: str = "Asia/Hebron"
+    storage_dir: Path = BACKEND_DIR / "storage"
+    max_upload_mb: int = 20
 
 
 settings = Settings()

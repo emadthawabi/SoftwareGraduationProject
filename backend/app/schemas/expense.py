@@ -17,6 +17,7 @@ class ExpenseFields(InModel):
     spent_on: date | None = None
     kind: ExpenseKind = ExpenseKind.expense
     category_id: uuid.UUID | None = None
+    voucher_attachment_id: uuid.UUID | None = None
 
 
 class ExpenseCreate(ExpenseFields):
@@ -31,6 +32,7 @@ class ExpenseUpdate(PatchModel):
     spent_on: date | None = None
     kind: ExpenseKind | None = None
     category_id: uuid.UUID | None = None
+    voucher_attachment_id: uuid.UUID | None = None
 
 
 class ExpenseOut(OutModel):
