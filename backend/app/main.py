@@ -6,6 +6,8 @@ from app.api import (
     cases,
     clients,
     deadlines,
+    exec_money,
+    execs,
     expenses,
     lists,
     matter_items,
@@ -29,6 +31,8 @@ app.include_router(matter_items.router, prefix="/api")
 app.include_router(lists.router, prefix="/api")
 app.include_router(expenses.router, prefix="/api")
 app.include_router(attachments.router, prefix="/api")
+app.include_router(execs.router, prefix="/api")
+app.include_router(exec_money.router, prefix="/api")
 
 
 @app.get("/api/health")

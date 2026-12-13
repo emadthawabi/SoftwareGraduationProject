@@ -28,6 +28,7 @@ class Exec(StandardMixin, Base):
         server_default=MatterType.enforcement.value,
     )                                                                                   # نوع الملف (دائمًا تنفيذ)
     exec_no: Mapped[str | None] = mapped_column(String(50))                             # رقم الملف التنفيذي
+    original_case_no: Mapped[str | None] = mapped_column(String(50))                    # رقم الدعوى الأصلية (نص)
     # OPEN: free text for now; may become a fixed list like the courts.
     department: Mapped[str | None] = mapped_column(String(200))                         # دائرة التنفيذ
     bond: Mapped[str | None] = mapped_column(Text)                                      # سند التنفيذ
