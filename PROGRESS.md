@@ -1,5 +1,43 @@
 # Progress
 
+## Latest: generated-answer wording correction,2026-12-16
+
+Prompt arabic-evidence-v5 preserves source conditions and requests proofreading.
+Added a narrowly source-guarded correction for generated «لطرود ظروف» to
+«لطروء ظروف»; cited source must contain «طرأت ظروف». Source quotations, ordinary
+طرود, legal source text, numbers and citation IDs are preserved.11 answer tests
+pass. Live prompt-only trials repeated the typo; final saved comparison replays
+the actual response through corrected code offline. It is not a general language
+or factual validator. Original test and raw generated comparisons preserved.
+Evidence-law196 embeddings completed per user; reasons test retrieved amended4
+first in both methods and cited supported6, with the wording issue now corrected.
+
+## Latest: evidence-law reconciliation,2026-12-16
+
+Prepared217 records:196 current main provisions and21 archival amendment articles.
+All196 eligible within reviewed supplied-amendment scope; separate24bis/131bis,
+preserved history and actual PDF citations. Main130 uses the2023 condition,
+ordinary24/194 unchanged. Global terminology scope recorded; no article-body
+occurrences. Full2022/2023 PDF transcriptions saved and pinned by hash. Preview196
+chunks, no size holds.100 offline tests:96 pass,4 DB skips. No database load or
+embedding generation. Next load with --expect-searchable 196; then chunk/token/embed.
+See docs/EVIDENCE_VERIFICATION.md; earlier hold counts below are historical.
+
+## Latest: evidence-law source verification,2026-12-16
+
+All194 original evidence-law articles verified_html with original text, titles and
+hashes preserved. Three documents total;1244/1551 remain metadata-only in corpus.
+14 amendment holds retained,180 partial eligible. Missing24bis/131bis and full
+operative reconciliation remain before loading. Saved source pages/PDFs and
+reviewed amendment scope;1244 HTML differs from PDF in some wording/markers.
+No DB/model API changes.96 offline tests:92 pass,4 DB skips. Details:
+docs/EVIDENCE_VERIFICATION.md; report:data/verification/evidence_law/source-comparison.json.
+
+Session milestones: user completed penal load560/492,496 chunks/token checks and
+496 embeddings; final answer test pending. Criminal503 embeddings completed and
+prosecution answer sample passed source comparison. Older pending statements below
+are historical rather than current instructions.
+
 ## Latest: penal-code reconciliation, 2026-12-09
 
 560 source records prepared:495 main provisions with19 separate insertions and

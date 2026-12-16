@@ -1,5 +1,48 @@
 # Agent handoff — current state
 
+LATEST answer wording2026-12-16: prompt arabic-evidence-v5 asks for complete source
+conditions and Arabic proofreading. Two live generations showed that prompt changes
+alone do not prevent the observed «لطرود ظروف» typo. answer.py now corrects that
+specific generated phrase to «لطروء ظروف» only if the cited source contains
+«طرأت ظروف» and does not itself contain the typo. Source text, numbers and citation
+IDs stay unchanged; ordinary طرود is untouched. This is not a general spellchecker
+or factual verifier.11 focused answer tests pass. Original/raw generated responses
+preserved; test-evidence-reasons-v5.json replays the actual saved model response
+through the corrected pipeline without a further API request.
+User completed evidence_law load/chunk/token checks and196 embeddings; reasons
+sample retrieved amended4 at keyword/semantic rank1, supported6 as extra context.
+
+LATEST2026-12-16 evidence_law reconciliation supersedes the14-hold/180-partial
+snapshot below.217 records:196 main8 provisions,21 archival PDF amendment articles
+(1244:17,1551:4),196 eligible. Complete reviewed PDF transcriptions pinned by hash
+in evidence_amendment_text.py; reconcile_evidence rebuilds from immutable
+*.before-reconciliation.jsonl. Separate24bis/131bis; ordinary24/194 unchanged,
+ordinary131 separately amended. Historical wording/provenance/correct PDF citations
+retained. Main130 preserves2023's «ما كان يجوز». Global terminology found zero
+occurrences in article bodies; preamble/signature outside collection not ingested.
+No holds within supplied-amendment scope, no exhaustive later-law assurance.
+196 preview chunks all size-ready; token validation pending.100 offline tests:
+96 pass,4 optional DB skips. No evidence-law DB load/embeddings. Next command:
+python -m legal_rag.load data/corpus/evidence_law --expect-searchable 196.
+See docs/EVIDENCE_VERIFICATION.md for audit paths/scope.
+
+LATEST2026-12-16 evidence_law verification:3 metadata docs (8,1244,1551),194
+original main8 records. All194 now verified_html against independent dt/dd
+identity/title/body/citation/hash checks; original text/titles/hashes unchanged.
+14 amendment holds remain,180 partial eligible, NOT ready for final loading.
+Missing24bis/131bis and global terminology/full2022-2023 consolidation pending.
+Saved dated HTML+PDFs; visually reviewed4 PDF pages of1244 and1 of1551 for scope.
+1244 HTML contains transcription differences from PDF; do not blindly consolidate.
+verify_evidence.py and per-record source-comparison.json record evidence/backups.
+96 offline tests:92 pass,4 optional DB skips. No DB or embeddings changed.
+Next: reconciliation, not loading yet. See docs/EVIDENCE_VERIFICATION.md.
+
+User-reported milestones supersede older pending entries below: penal_code loaded
+560/492, generated496 chunks, token-checked and completed496 embeddings; answer
+test review still pending. Criminal procedure loaded588/503, generated503 chunks,
+embeddings completed, prosecution sample reviewed successfully against1/2/54.
+These are session-reported milestones, not a fresh live database audit.
+
 LATEST penal_code reconciliation2026-12-09 supersedes missing-act/18-hold counts:
 560 units,495 main33 provisions including19 insertions,65 archival act records,
 492 eligible. Only94 held (later juvenile63art5 conflicts with old9-year text);

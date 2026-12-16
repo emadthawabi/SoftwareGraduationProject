@@ -55,6 +55,37 @@ class AnswerTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["source_url"], ROWS[0]["source_url"])
         self.assertEqual(request.call_args.args[1]["maqam:1:art:103"]["text"], "النص الأصلي")
 
+    @patch("legal_rag.answer.request_completion")
+    def test_known_spelling_error_is_corrected_in_both_claim_and_rendered_answer(self, request):
+        original = "عدلت المحكمة الإجراء لطرود ظروف تبرر العدول."
+        request.return_value = {"status": "answered", "claims": [
+            {"text": original, "source_ids": ["maqam:1:art:103"]}], "limitation": ""}
+        rows = [{**ROWS[0], "full_article": "يجوز العدول إذا طرأت ظروف تبرر هذا العدول."}]
+        result = generate_answer("سؤال", rows, key="fake-test-key")
+        self.assertIn("لطروء ظروف", result["answer"])
+        self.assertIn("لطروء ظروف", result["claims"][0]["text"])
+        self.assertEqual(result["sources"][0]["text"], rows[0]["full_article"])
+        self.assertEqual(request.return_value["claims"][0]["text"], original)
+
+    def test_spelling_correction_requires_the_actual_cited_source(self):
+        from legal_rag.answer import correct_known_arabic_typo
+
+        answer = {"status": "answered", "claims": [
+            {"text": "وردت عبارة لطرود ظروف.", "source_ids": ["cited"]}], "limitation": ""}
+        sources = {"cited": {"text": "موضوع آخر"},
+                   "uncited": {"text": "إذا طرأت ظروف تبرر العدول"}}
+        self.assertEqual(correct_known_arabic_typo(answer, sources), answer)
+        sources["cited"]["text"] = "إذا طرأت ظروف؛ ووردت عبارة لطرود ظروف في المصدر."
+        self.assertEqual(correct_known_arabic_typo(answer, sources), answer)
+
+    def test_valid_parcels_word_is_not_corrected(self):
+        from legal_rag.answer import correct_known_arabic_typo
+
+        answer = {"status": "answered", "claims": [
+            {"text": "قواعد لطرود البريد وظروف تسليمها.", "source_ids": ["source"]}], "limitation": ""}
+        self.assertEqual(correct_known_arabic_typo(answer,
+            {"source": {"text": "إذا طرأت ظروف تبرر العدول"}}), answer)
+
     def test_invalid_citations_and_missing_evidence_are_rejected(self):
         sources = prepare_sources(ROWS)
         for answer in [
