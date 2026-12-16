@@ -21,7 +21,7 @@ class OfficeStatus(str, enum.Enum):
 
 
 class UserRole(str, enum.Enum):
-    # Stored only. Not enforced yet (all users of an office are equal for now).
+    # Enforced only for user management (admin only). Otherwise all users of an office are equal for now.
     admin = "admin"          # أدمن
     lawyer = "lawyer"        # محامي
     secretary = "secretary"  # سكرتير
@@ -55,8 +55,7 @@ class User(StandardMixin, Base):
     __tablename__ = "users"  # المستخدمون
 
     name: Mapped[str] = mapped_column(String(200))                                # الاسم
-    # OPEN: unique across the whole database (exception to rule 5), because the office
-    # is not known at login. Needs approval.
+
     email: Mapped[str] = mapped_column(String(254), unique=True)                  # البريد الإلكتروني (للدخول)
     password_hash: Mapped[str] = mapped_column(String(255))                       # تجزئة كلمة المرور Argon2id
     phone: Mapped[str | None] = mapped_column(String(50))                         # الهاتف

@@ -150,7 +150,7 @@ In this order, one step at a time, each with tests, and stop after each step for
 1. Finish the foundation: the real `Office` and `User` models (replace the stubs), and the `auth_sessions` model with its migration.
 2. Authentication endpoints: login (check password, apply lockout, set cookies), refresh (rotate), logout (revoke), change password (including the forced change), and أدمن endpoints to create and deactivate users.
 3. Audit writing, as a shared helper used by every endpoint.
-4. Row-level security: policies on the tables, an application database user with limited rights, and `set_config('app.office_id', ...)` per request (already started in `get_db`).
+4. Row-level security: policies on the tables, an application database user with limited rights, and `set_config('app.office_id', ...)` per request (already started in `get_db`). **Postponed** (decided 2026-12-08): do it before deployment or before a second office is added, whichever comes first. Until then, offices are kept apart by the `office_id` filters in the code.
 5. `matters` plus `cases` (القضايا), following the العملاء pattern. Then the case children: `case_opps`, `stages`, `sessions`, `judgments`, `deadlines`.
 6. The shared children (`s_*`), then enforcement, office files, and finally invoices, receipts and allocations.
 

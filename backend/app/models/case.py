@@ -172,7 +172,8 @@ class Deadline(StandardMixin, Base):
     affected_party: Mapped[str | None] = mapped_column(String(200))                          # الطرف المعني
     trigger_event: Mapped[str | None] = mapped_column(String(300))                           # الحدث المنشئ
     starts_on: Mapped[date | None] = mapped_column(Date)                                     # تاريخ بدء الحساب
-    # OPEN: the appeal period and its starting event are open questions.
+    # Entered by the user. calculated_on = starts_on + duration_days in calendar days, a suggestion
+    # the lawyer verifies (decided 2026-12-08). Legal periods and holidays remain open questions.
     duration_days: Mapped[int | None] = mapped_column(Integer)                               # المدة (أيام)
     legal_basis: Mapped[str | None] = mapped_column(Text)                                    # الأساس القانوني
     calculated_on: Mapped[date | None] = mapped_column(Date)                                 # الموعد المحسوب
