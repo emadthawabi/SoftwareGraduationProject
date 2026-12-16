@@ -16,7 +16,7 @@ from legal_rag.normalize import normalize_search_text
 from legal_rag.search import lookup_article
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-PROMPT_VERSION = "arabic-evidence-v4"
+PROMPT_VERSION = "arabic-evidence-v5"
 
 
 def answer_model():
@@ -73,6 +73,10 @@ status=partial، وحدد في limitation المعلومة اللازمة كسؤ
 لا تكتف بنسخ المادة؛ اربطها بوقائع السؤال دون إسقاط الشروط، ولا تكرر النقاط أو تسرد
 موضوعات المصادر غير المرتبطة بالسؤال. راجع وضوح العربية وصحة الأرقام قبل إخراج الإجابة.
 اكتب الشرح بعربية سليمة دون خلط حروف من لغات أخرى، مع إبقاء معرفات المصادر كما هي.
+عند شرح شرط أو استثناء، انقل عبارته من المصدر كما هي مع جميع قيوده، واربطها
+بالحكم الذي تقيده. يجوز تبسيط بقية الشرح مع إبقاء صياغة الشرط أو الاستثناء كاملة.
+راجع نص كل نقطة قبل إرجاع JSON: تحقق من الإملاء والنحو وصحة الكلمات، وأبقِ
+الشروط والاستثناءات والأرقام ومعرفات المصادر كما تدعمها النصوص بعد المراجعة اللغوية.
 لا تدّع أن النصوص تمثل جميع القوانين أو أحدث تعديل. لا تخترع عقوبات أو مواد.
 لكل نقطة في الإجابة اذكر معرفات المصادر التي تدعمها في source_ids.
 استعمل فقط المعرفات المرفقة، ولا تكتب روابط أو مراجع من عندك.
@@ -167,6 +171,24 @@ def validate_answer(answer, sources):
     return answer
 
 
+def correct_known_arabic_typo(answer, sources):
+    """Correct the observed ظروف typo only with support from a cited passage.
+
+    طرود is a valid word (parcels), so never replace it generally. Keep source
+    quotations intact if the same spelling actually occurs in the cited source.
+    This is a narrow spelling correction, not a general grammar/factual checker.
+    """
+    claims = []
+    for claim in answer["claims"]:
+        texts = [sources[s]["text"] for s in claim["source_ids"]]
+        text = claim["text"]
+        if (any(re.search(r"طرأت\s+ظروف", source) for source in texts)
+                and not any(re.search(r"لطرود\s+ظروف", source) for source in texts)):
+            text = re.sub(r"(?<!\w)لطرود(?=\s+ظروف(?:\W|$))", "لطروء", text)
+        claims.append({**claim, "text": text})
+    return {**answer, "claims": claims}
+
+
 def generate_answer(question, results, *, key=None):
     if not question.strip():
         raise ValueError("Question must not be empty.")
@@ -178,6 +200,7 @@ def generate_answer(question, results, *, key=None):
         if not key:
             raise ValueError("Set GEMINI_API_KEY in .env before generating answers.")
         answer = validate_answer(request_completion(question, sources, key), sources)
+        answer = correct_known_arabic_typo(answer, sources)
     used = list(dict.fromkeys(s for claim in answer["claims"] for s in claim["source_ids"]))
     text = "\n\n".join(claim["text"] + " " + " ".join(f"[{s}]" for s in claim["source_ids"])
                          for claim in answer["claims"])
