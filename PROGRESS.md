@@ -1,5 +1,43 @@
 # Progress
 
+## Latest: answer completeness instructions
+
+Enumeration questions containing الحالات/الموانع/الاستثناءات now run a second
+generation review over the draft and unchanged sources. Both responses are
+validated; review failure does not publish the draft. Extra API cost/latency for
+these questions.12 offline answer tests pass; live result saved separately as
+answer-execution-detention-v6-coverage.json when successful. The attempted live
+two-pass run exhausted503 retries; no final result was saved. Do not claim the
+observed omissions are proven resolved until a successful new output is reviewed.
+
+Prompt arabic-evidence-v6 checks all retrieved sources for relevant independent
+cases and attached qualifications. No data/schema/vector changes. Existing 11
+answer tests passed; live intermediate execution outputs still omitted provisions
+and are preserved separately. This remains model guidance, not a completeness proof.
+The user has now reached execution-law answer testing; preparation-only status below
+is historical.
+
+## Latest: execution-law reconciliation,2026-12-17
+
+Prepared235 records;174 searchable (171 main plus1813art29/30/32). Separate164bis
+and165bis; full repeals28/31/33, partial34/156 preserved correctly. Full32-article
+2024 PDF transcribed; temporary352/1345 texts archived conditionally, repealed
+2022 excluded, shared1373 reused. Original baselines/history/PDF citations retained.
+110 offline tests:106 pass,4 DB skips. Actual mappings/counts/hashes/references
+validated;176 preview chunks, all size-ready. Token validation/embedding pending.
+No execution database changes yet. Next load with --expect-searchable 174.
+Scope and pending joint temporal-retrieval evaluation:docs/EXECUTION_VERIFICATION.md.
+
+## Latest: execution-law source verification,2026-12-16
+
+All195 supplied records source-verified (172 main,23 repealed amendment records).
+Original text/titles/hashes preserved, backups and per-record evidence saved.
+All remain staging-excluded; current eligible0. Shared source policy now respects
+staging_only/exclude_from_current_law flags even for verified records. Full2024
+PDF transcription,164bis/165bis and operative/temporal reconciliation remain.
+106 offline tests:102 pass,4 DB skips. No database or embedding changes.
+See docs/EXECUTION_VERIFICATION.md for scope and evidence locations.
+
 ## Latest: generated-answer wording correction,2026-12-16
 
 Prompt arabic-evidence-v5 preserves source conditions and requests proofreading.

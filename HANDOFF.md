@@ -1,5 +1,45 @@
 # Agent handoff — current state
 
+Latest answer change: arabic-evidence-v6 asks enumeration answers to cover relevant
+provisions; questions containing الحالات/الموانع/الاستثناءات additionally review the
+draft against the same sources in a second generation call (extra cost/latency).
+12 offline answer tests pass. Final live two-pass attempt failed with Gemini503;
+v6-coverage JSON was not saved. Completeness improvement still needs live verification.
+provisions across sources and preserve connected qualifications. Execution test
+intermediates v6 and v6-reviewed still omitted provisions; do not treat them as
+passing baselines. Original JSON preserved. Prompt-only coverage is not guaranteed.
+The user's execution retrieval output confirms the domain is loaded and searchable;
+older notes below saying loading/embedding pending are historical.
+
+LATEST execution_law reconciliation2026-12-17 supersedes staging counts below:
+235 records,174 searchable (171 main provisions plus operative1813art29/30/32).
+Main3 has174 provisions including164bis/165bis;28/31/33 fully repealed,34 only
+paragraph1 repealed and156 only paragraph2ج removed. Ordinary164/172 unchanged.
+All32 act1813 articles visually reviewed/transcribed across10 pages;352/1345
+three articles each transcribed but archived with their temporal conditions.
+Repealed1247 retained historically; shared1373 not duplicated. Actual2024 global
+state terminology only, not the repealed2022 judge-title substitution.
+execution_amendment_text pins PDFs; reconcile_execution rebuilds from immutable
+*.before-reconciliation.jsonl. History and actual PDF source citations retained.
+Transition29 searchable but no automatic source-link expansion: evaluate temporal
+questions before relying on joint retrieval.110 offline tests:106 pass,4 DB skips.
+Preview176 chunks all size-ready; token validation pending. No execution DB load
+or embeddings yet. Next:python -m legal_rag.load data/corpus/execution_law
+--expect-searchable 174. See docs/EXECUTION_VERIFICATION.md for scope and audit.
+
+LATEST execution_law source verification2026-12-16:5 metadata docs,195 supplied
+units (main3:172, repealed1247:23). All195 verified_html against structural
+identity/title/body/citation/hash checks. Original text/titles/hashes preserved.
+Known trailing website heading at3art58 omitted only in source comparison;
+1247's generic article-label titles checked against their dt identity labels.
+All remain staging-excluded:current eligible0. source_policy now also enforces
+staging_only and exclude_from_current_law; verified labels cannot override them.
+1813 PDF10 pages/32 articles, selected1/4/10 visually checked; full transcription
+and consolidation still pending, including164bis/165bis and partial repeals.
+352/1345 temporary scope and shared1373 repeal checked from PDFs; shared1373
+not duplicated/moved.106 offline tests:102 pass,4 DB skips. No DB/API embedding
+changes. Next: current/temporal reconciliation. See docs/EXECUTION_VERIFICATION.md.
+
 LATEST answer wording2026-12-16: prompt arabic-evidence-v5 asks for complete source
 conditions and Arabic proofreading. Two live generations showed that prompt changes
 alone do not prevent the observed «لطرود ظروف» typo. answer.py now corrects that

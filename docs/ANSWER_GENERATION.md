@@ -1,5 +1,18 @@
 # Arabic answer generation
 
+Current prompt: `arabic-evidence-v6`. Enumeration questions require a review of
+all supplied articles for independent cases and connected qualifications, including
+the installment qualification to repeat imprisonment and surviving precautionary
+measures when supported by the supplied texts. This is prompt guidance, not a
+deterministic completeness validator. Saved execution-law comparisons retain the
+original output and unsuccessful intermediate attempts; inspect the latest result.
+Questions containing الحالات / الموانع / الاستثناءات now make a second generation
+call with the validated draft and the same complete sources. The reviewed answer
+is validated before saving; a failed review does not save an unchecked draft.
+This adds generation cost and latency for those questions; other questions retain
+one generation call. Twelve offline answer tests pass, including review routing
+and source preservation. No database reload or re-embedding is needed.
+
 Answer and hybrid-search commands now default to `--domain all`: both labour and
 companies, plus any future loaded domains. Use `--domain labour` or
 `--domain companies` to restrict the scope. Source records include their domain;
