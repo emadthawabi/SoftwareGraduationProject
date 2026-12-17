@@ -22,4 +22,5 @@ def current_text_allowed(unit, as_of=None):
     return (within_validity(unit, as_of) and bool(unit.get("text", "").strip())
             and status not in {"repealed", "amendment_pending", "historical", "superseded"}
             and not flags.intersection({"repealed", "amendment_pending", "current_law_review",
-                                        "amendment_act_only"}))
+                                        "amendment_act_only", "staging_only",
+                                        "exclude_from_current_law"}))

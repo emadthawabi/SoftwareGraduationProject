@@ -11,6 +11,19 @@ ROWS = [{"unit_id": "maqam:1:art:103", "full_article": "النص الأصلي",
 
 
 class AnswerTests(unittest.TestCase):
+    @patch("legal_rag.answer.request_completion")
+    def test_enumeration_reviews_draft_with_same_unmodified_sources(self, request):
+        draft = {"status": "answered", "claims": [
+            {"text": "الحالة الأولى", "source_ids": ["maqam:1:art:103"]}], "limitation": ""}
+        reviewed = {**draft, "claims": draft["claims"] + [
+            {"text": "حالة مكملة", "source_ids": ["maqam:1:art:103"]}]}
+        request.side_effect = [draft, reviewed]
+        result = generate_answer("ما الحالات المستثناة؟", ROWS, key="fake-test-key")
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args.kwargs["draft"], draft)
+        self.assertEqual(request.call_args.args[1], request.call_args_list[0].args[1])
+        self.assertEqual(result["claims"], reviewed["claims"])
+
     @patch("legal_rag.answer.time.sleep")
     @patch("legal_rag.answer.random.uniform", return_value=0.5)
     def test_transient_generation_reuses_request_and_succeeds(self, jitter, sleep):

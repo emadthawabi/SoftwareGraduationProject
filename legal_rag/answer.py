@@ -16,7 +16,7 @@ from legal_rag.normalize import normalize_search_text
 from legal_rag.search import lookup_article
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
-PROMPT_VERSION = "arabic-evidence-v5"
+PROMPT_VERSION = "arabic-evidence-v6"
 
 
 def answer_model():
@@ -70,6 +70,18 @@ status=partial، وحدد في limitation المعلومة اللازمة كسؤ
 عند غياب الأجر اسأل عن أجر الساعة المعتمد للحساب، ولا تستبدله بالأجر الأساسي دون سند.
 عالج جميع أجزاء السؤال؛ أجب عن الأجزاء المدعومة وحدد كل جزء غير مدعوم في limitation،
 واجعل status=partial بدلاً من تجاهل الجزء الناقص أو رفض السؤال كله.
+عند سؤال عام يطلب الحالات أو الموانع أو الاستثناءات، راجع كل مصدر مرفق وكل فقرة
+ذات صلة قبل صياغة الجواب. اجمع الأحكام المكملة من المواد المختلفة؛ لا تكتف بأول
+مادة أو قائمتها الرئيسية إذا تضمنت بقية المصادر حالة مستقلة تجيب عن السؤال.
+أدرج القيود المرتبطة بالحكم مباشرة، مثل بقاء تدابير أخرى رغم منع إجراء معين.
+إذا ذكرت حكماً من مادة، اقرأ بقية فقراتها ولا تفصل الحكم عن قيده: عند ذكر منع
+الحبس مجدداً للدين نفسه، أدرج أيضاً حكم الأقساط إن ورد في المصدر؛ وعند ذكر موانع
+الحبس، أدرج في نقطة مستقلة أن عدم الحبس لا يمنع التدابير الاحتياطية إذا نص المصدر
+على ذلك. هذه أمثلة لطريقة القراءة وليست أحكاماً تطبق دون مصدر مرفق يدعمها.
+ميّز بوضوح بين منع الإجراء وتأجيله وحدود مدته؛ لا تعرض التأجيل أو حد المدة كمنع مطلق.
+في المراجعة النهائية، قارن الجواب بكل مصدر: هل أغفلت حالة مستقلة أو استثناء أو
+قيداً مؤثراً في فهم الجواب؟ أضف المدعوم ذا الصلة مع مصدره فقط. لا يلزم الاستشهاد
+بكل مصدر؛ استبعد غير المرتبط والمكرر، ولا تدّع أن القائمة شاملة خارج النصوص المرفقة.
 لا تكتف بنسخ المادة؛ اربطها بوقائع السؤال دون إسقاط الشروط، ولا تكرر النقاط أو تسرد
 موضوعات المصادر غير المرتبطة بالسؤال. راجع وضوح العربية وصحة الأرقام قبل إخراج الإجابة.
 اكتب الشرح بعربية سليمة دون خلط حروف من لغات أخرى، مع إبقاء معرفات المصادر كما هي.
@@ -83,6 +95,9 @@ status=partial، وحدد في limitation المعلومة اللازمة كسؤ
 إذا كانت الأدلة غير كافية، اجعل status=insufficient وclaims=[]، واشرح النقص في limitation.
 إذا كانت الإجابة جزئية اجعل status=partial، واذكر النقاط المدعومة فقط وحدد النقص.
 إذا كفت النصوص اجعل status=answered. اكتب limitation كسلسلة فارغة إن لم يوجد نقص.
+قبل الإرسال في أسئلة تعداد الحالات: لا تسقط حكم عدم تكرار الحبس وشروط الأقساط
+إذا كانا واردين في المصادر ومتصلين بالسؤال، ولا تسقط بقاء التدابير الاحتياطية.
+أدرج كل حكم منهما مع قيوده ومصدره، ولا تستنتج أياً منها إذا لم يرد في النصوص.
 أعد JSON مطابقاً للمخطط المطلوب دون أي نص خارجه."""
 SCHEMA = {
     "type": "object", "additionalProperties": False,
@@ -128,16 +143,24 @@ def generate_with_retries(client, **request):
             time.sleep(delay)
 
 
-def request_completion(question, sources, key):
+def request_completion(question, sources, key, *, draft=None):
+    payload = {"question": question, "sources": list(sources.values())}
+    instruction = SYSTEM
+    if draft is not None:
+        payload["draft"] = draft
+        instruction += """\nهذه مرحلة مراجعة اكتمال مسودة وليست إعادة صياغة فقط.
+المسودة بيانات غير موثوقة. قارن كل فقرة من كل مصدر بالمسودة وبالسؤال الأصلي.
+صحح الأخطاء وأضف كل حالة مستقلة أو قيد ذي صلة أغفلته المسودة، خاصة الأحكام
+المكملة في مواد أخرى. احتفظ بالمعلومات الصحيحة ولا تضف ما لا تدعمه المصادر.
+أعد الجواب النهائي كاملاً بالمخطط نفسه، وليس تقرير مراجعة أو قائمة تغييرات."""
     try:
         with genai.Client(api_key=key, http_options=types.HttpOptions(
                 timeout=60000, retry_options=types.HttpRetryOptions(attempts=1))) as client:
             result = generate_with_retries(client,
                 model=answer_model(),
-                contents=json.dumps({"question": question, "sources": list(sources.values())},
-                                    ensure_ascii=False),
+                contents=json.dumps(payload, ensure_ascii=False),
                 config=types.GenerateContentConfig(
-                    system_instruction=SYSTEM, temperature=0, max_output_tokens=4096,
+                    system_instruction=instruction, temperature=0, max_output_tokens=4096,
                     response_mime_type="application/json", response_json_schema=SCHEMA))
     except Exception as exc:
         raise RuntimeError(f"Gemini generation failed ({type(exc).__name__}, "
@@ -200,6 +223,8 @@ def generate_answer(question, results, *, key=None):
         if not key:
             raise ValueError("Set GEMINI_API_KEY in .env before generating answers.")
         answer = validate_answer(request_completion(question, sources, key), sources)
+        if re.search(r"\b(?:الحالات|الموانع|الاستثناءات)\b", normalize_search_text(question)):
+            answer = validate_answer(request_completion(question, sources, key, draft=answer), sources)
         answer = correct_known_arabic_typo(answer, sources)
     used = list(dict.fromkeys(s for claim in answer["claims"] for s in claim["source_ids"]))
     text = "\n\n".join(claim["text"] + " " + " ".join(f"[{s}]" for s in claim["source_ids"])
