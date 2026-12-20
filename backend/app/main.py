@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 
 from app.api import (
     attachments,
@@ -10,17 +12,38 @@ from app.api import (
     execs,
     expenses,
     fee_installments,
+    finance_summary,
     invoices,
     lists,
     matter_items,
     matter_people,
     office_files,
+    receipts,
     sessions,
     stages,
     users,
 )
 
 app = FastAPI(title="Legal Office API")
+
+RULE_PREFIX = "rule: "
+
+
+def rule_message(error: DBAPIError) -> str | None:
+    """The message of a database rule (migration 0004), or None for any other database error."""
+    text = str(error.orig) if error.orig is not None else ""
+    if RULE_PREFIX not in text:
+        return None
+    return text.split(RULE_PREFIX, 1)[1].splitlines()[0].strip()
+
+
+@app.exception_handler(DBAPIError)
+async def database_rule_handler(request: Request, error: DBAPIError):
+    """A database rule refused the change: answer 409 with its message instead of a crash."""
+    message = rule_message(error)
+    if message is None:
+        raise error
+    return JSONResponse(status_code=409, content={"detail": message})
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(users.router, prefix="/api")
@@ -39,6 +62,8 @@ app.include_router(exec_money.router, prefix="/api")
 app.include_router(office_files.router, prefix="/api")
 app.include_router(invoices.router, prefix="/api")
 app.include_router(fee_installments.router, prefix="/api")
+app.include_router(receipts.router, prefix="/api")
+app.include_router(finance_summary.router, prefix="/api")
 
 
 @app.get("/api/health")

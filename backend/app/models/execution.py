@@ -62,6 +62,8 @@ class ExecPayment(StandardMixin, CurrencyMixin, Base):
     receipt_attachment_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("s_attach.id"))  # سند القبض (مرفق)
     notes: Mapped[str | None] = mapped_column(Text)                                             # ملاحظات
 
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
+
 
 class ExecDisbursement(StandardMixin, CurrencyMixin, Base):
     """تسليم مبالغ التنفيذ: handing collected money to the client, in instalments."""
@@ -75,3 +77,6 @@ class ExecDisbursement(StandardMixin, CurrencyMixin, Base):
     receipt_attachment_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("s_attach.id"))  # سند التسليم (مرفق)
     handled_by_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))             # الموظف المسؤول
     notes: Mapped[str | None] = mapped_column(Text)                                             # ملاحظات
+
+    # Database rule (migration 0004): handed over never exceeds collected, per enforcement file.
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)

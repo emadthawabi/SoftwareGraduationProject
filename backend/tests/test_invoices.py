@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -31,7 +32,8 @@ def create(client, matter_id, **overrides):
 
 
 def pay_line(db, seed, invoice, line_index, amount, voided=False, office=None):
-    """Money C adds receipts; until then the tests write one directly."""
+    """Writes a receipt and its allocation directly. A voided one has its allocation
+    released too, as voiding through the API does (and as the database requires)."""
     office = office or seed["office"]
     receipt = Receipt(office_id=office.id, client_id=uuid.UUID(invoice["client_id"]), amount=Decimal(amount),
                       received_on=office_today(), method=PaymentMethod.cash,
@@ -39,7 +41,8 @@ def pay_line(db, seed, invoice, line_index, amount, voided=False, office=None):
     db.add(receipt)
     db.flush()
     db.add(PaymentAllocation(office_id=office.id, receipt_id=receipt.id, amount=Decimal(amount),
-                             invoice_line_id=uuid.UUID(invoice["lines"][line_index]["id"])))
+                             invoice_line_id=uuid.UUID(invoice["lines"][line_index]["id"]),
+                             deleted_at=datetime.now(timezone.utc) if voided else None))
     db.commit()
 
 

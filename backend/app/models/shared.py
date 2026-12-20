@@ -136,6 +136,8 @@ class Expense(StandardMixin, CurrencyMixin, Base):
     spent_on: Mapped[date] = mapped_column(Date)                                              # التاريخ
     voucher_attachment_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("s_attach.id"))  # سند الصرف (مرفق)
 
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
+
 
 class Attachment(StandardMixin, Base):
     """المرفقات: the file is on disk; only a pointer is stored here.

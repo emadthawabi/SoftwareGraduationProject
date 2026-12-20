@@ -33,6 +33,13 @@ PASSWORD = "Correct-horse-1"
 BASE_URL = "https://testserver"
 
 
+# Functions created by migrations 0002 and 0004 (PostgreSQL only).
+DATABASE_FUNCTIONS = (
+    "audit_append_only", "rule_receipt_allocations", "rule_allocation_target", "rule_paid_target",
+    "rule_exec_handover", "rule_matter_detail", "rule_office_file_detail",
+)
+
+
 def reset_tables():
     from app.db.base import Base
     from app.db.session import engine
@@ -42,7 +49,8 @@ def reset_tables():
     with engine.begin() as connection:
         connection.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
         if engine.dialect.name == "postgresql":
-            connection.exec_driver_sql("DROP FUNCTION IF EXISTS audit_append_only() CASCADE")
+            for function in DATABASE_FUNCTIONS:
+                connection.exec_driver_sql(f"DROP FUNCTION IF EXISTS {function}() CASCADE")
 
 
 @pytest.fixture

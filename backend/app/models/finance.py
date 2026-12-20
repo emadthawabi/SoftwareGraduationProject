@@ -12,8 +12,8 @@ payment_allocations. Rules for allocations (see application_context.md 5.2):
 - exactly one target: an invoice line OR a fee instalment (enforced below);
 - an instalment tied to an invoice line counts through that line only;
 - the sum of a receipt's allocations never exceeds the receipt amount.
-The last two need data from other rows; they are checked in code and will get
-database triggers in the finance migration.
+The last two need data from other rows; they are checked in code and, on
+PostgreSQL, again by the database rules of migration 0004 (checked at commit).
 """
 import enum
 import uuid
@@ -79,6 +79,8 @@ class InvoiceLine(StandardMixin, Base):
     kind: Mapped[InvoiceLineKind] = mapped_column(text_enum(InvoiceLineKind, 20))         # النوع
     amount: Mapped[Decimal] = mapped_column(Money())                                      # المبلغ (₪)
 
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
+
 
 class FeeInstallment(StandardMixin, CurrencyMixin, Base):
     """دفعات الأتعاب"""
@@ -92,6 +94,8 @@ class FeeInstallment(StandardMixin, CurrencyMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Money())                                    # المبلغ (₪)
     due_on: Mapped[date | None] = mapped_column(Date)                                   # تاريخ الاستحقاق
     # Computed, not stored: المسدّد (paid), الحالة (status).
+
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
 
 
 class Receipt(StandardMixin, CurrencyMixin, Base):
@@ -110,6 +114,8 @@ class Receipt(StandardMixin, CurrencyMixin, Base):
         server_default=ReceiptEntryStatus.posted.value,
     )                                                                                        # حالة القيد
 
+    __table_args__ = (CheckConstraint("amount > 0", name="amount_positive"),)
+
 
 class PaymentAllocation(StandardMixin, CurrencyMixin, Base):
     """تخصيص المقبوضات"""
@@ -126,4 +132,5 @@ class PaymentAllocation(StandardMixin, CurrencyMixin, Base):
         CheckConstraint(
             "(invoice_line_id IS NULL) <> (fee_installment_id IS NULL)", name="exactly_one_target"
         ),
+        CheckConstraint("amount > 0", name="amount_positive"),
     )
