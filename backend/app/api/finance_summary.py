@@ -14,8 +14,6 @@ from app.models.client import Client
 from app.models.finance import (
     FeeInstallment,
     Invoice,
-    InvoiceLine,
-    InvoiceLineKind,
     InvoiceStatus,
     PaymentAllocation,
     Receipt,
@@ -27,7 +25,7 @@ from app.schemas.finance import ClientFinance, MatterFinance
 from app.services.execs import ZERO, money
 from app.services.finance import (
     counted_allocations,
-    direct_installment_paid,
+    fee_paid_by_matter,
     installment_paid,
     invoice_paid_expr,
     invoice_total_expr,
@@ -71,21 +69,9 @@ def matter_finance(
     db: Session = Depends(get_db),
 ):
     matter = load_matter(db, auth, matter_id)
-    fees_lines_paid = money(db.scalar(
-        counted_allocations()
-        .with_only_columns(func.coalesce(func.sum(PaymentAllocation.amount), 0))
-        .join(InvoiceLine, InvoiceLine.id == PaymentAllocation.invoice_line_id)
-        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
-        .where(Invoice.matter_id == matter_id, Invoice.deleted_at.is_(None), InvoiceLine.deleted_at.is_(None),
-               InvoiceLine.kind == InvoiceLineKind.fees)
-    ))
-    untied = list(db.scalars(select(FeeInstallment.id).where(
-        FeeInstallment.matter_id == matter_id, FeeInstallment.deleted_at.is_(None),
-        FeeInstallment.invoice_line_id.is_(None))).all())
-    direct = money(sum(direct_installment_paid(db, auth.office_id, untied).values(), ZERO))
     return {
         "agreed_fee": matter.agreed_fee,
-        "fee_paid": fees_lines_paid + direct,
+        "fee_paid": fee_paid_by_matter(db, auth.office_id, [matter_id])[matter_id],
         **installments(db, auth, [matter_id]),
         **issued_invoices(db, auth, Invoice.matter_id == matter_id),
         "expenses": expense_total(db, auth, matter_id, ExpenseKind.expense),

@@ -14,6 +14,7 @@ from app.models.finance import (
     FeeInstallment,
     Invoice,
     InvoiceLine,
+    InvoiceLineKind,
     PaymentAllocation,
     Receipt,
     ReceiptEntryStatus,
@@ -111,4 +112,34 @@ def installment_paid(db, office_id: uuid.UUID, installments: list[FeeInstallment
     for item in installments:
         paid = through[item.invoice_line_id] if item.invoice_line_id is not None else direct[item.id]
         result[item.id] = min(paid, money(item.amount))
+    return result
+
+
+def fee_paid_by_matter(db, office_id: uuid.UUID, matter_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Decimal]:
+    """Fees received per file (المدفوع من الأتعاب): payments on `fees` invoice lines plus payments
+    made straight to untied instalments. A tied instalment is paid through its line, so it is
+    already in the first part and never counted twice."""
+    ids = list(matter_ids)
+    result = {i: ZERO for i in ids}
+    if not ids:
+        return result
+    through_lines = db.execute(
+        counted_allocations()
+        .with_only_columns(Invoice.matter_id, func.sum(PaymentAllocation.amount))
+        .join(InvoiceLine, InvoiceLine.id == PaymentAllocation.invoice_line_id)
+        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
+        .where(Invoice.office_id == office_id, Invoice.matter_id.in_(ids), Invoice.deleted_at.is_(None),
+               InvoiceLine.deleted_at.is_(None), InvoiceLine.kind == InvoiceLineKind.fees)
+        .group_by(Invoice.matter_id)
+    ).all()
+    direct = db.execute(
+        counted_allocations()
+        .with_only_columns(FeeInstallment.matter_id, func.sum(PaymentAllocation.amount))
+        .join(FeeInstallment, FeeInstallment.id == PaymentAllocation.fee_installment_id)
+        .where(FeeInstallment.office_id == office_id, FeeInstallment.matter_id.in_(ids),
+               FeeInstallment.deleted_at.is_(None), FeeInstallment.invoice_line_id.is_(None))
+        .group_by(FeeInstallment.matter_id)
+    ).all()
+    for matter_id, total in [*through_lines, *direct]:
+        result[matter_id] = money(result[matter_id] + money(total))
     return result
