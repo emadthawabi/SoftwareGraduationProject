@@ -1,5 +1,28 @@
 # Progress
 
+## Latest: embedding recovery and tenancy preparation,2026-12-20
+
+embed.py restored byte-for-byte from pre-deletion Git version; existing cache
+profile unchanged.134 tests:130 pass,4 optional DB skips. Retirement read-only
+preview confirms existing cache reuse; no API calls or DB writes.
+Tenancy core37 records/21 searchable,6 older1963waqf held. Definition mapping to3
+corroborated; missing rent-period year1955 sourced; missing2022act1364 and4bis
+ingested from reviewedPDF.1964 scope corroborated; no invented1963 repeal.
+History/backups retained, actual mappings/hashes/IDs checked.23 preview chunks
+all size-ready; token checks pending. No tenancy DB/embedding changes. Next load
+--expect-searchable 21. See docs/TENANCY_VERIFICATION.md for scope and limits.
+
+## Latest: tenancy fidelity verification,2026-12-20
+
+32 landlord/tenant records verified:27 direct HTML,5 scoped amendment/insertion
+checks. No body/hash edits; backups retained. All staging-held/current0 pending
+definition-number conflict,waqf temporal and rent-increase applicability review.
+4 focused tests pass and actual corpus mappings/IDs/hashes checked. Full suite
+cannot pass:5 import errors due to currently missing legal_rag/embed.py; this
+task did not remove it. No tenancy DB/API embedding writes.
+See docs/TENANCY_VERIFICATION.md. Retirement advanced to loaded/embedded142
+provisions/154 chunks, and saved116/118 answer passed the cited-source review.
+
 ## Latest: retirement core ready to load,2026-12-20
 
 192 records/142 searchable:126 main +16 operative amendment sources. Correct2022
