@@ -1,5 +1,30 @@
 # Progress
 
+## Latest: retirement core ready to load,2026-12-20
+
+192 records/142 searchable:126 main +16 operative amendment sources. Correct2022
+ID1398; reviewed2007/2018 operations,2022/2023 PDFs and2020 repeal.116 replaced,
+25 extended by2023 paragraphs12/13 with pension table intact. Partial amendments
+preserve unaffected text;39 paragraph boundaries repaired against official source.
+2008 expired;360 repealed by381;360/520 metadata-only. Immutable backups/history
+retained.126 tests:122 pass,4 DB skips; actual hashes/IDs/loader mappings checked.
+154 preview chunks all size-ready,token validation pending. No retirement DB/API
+embedding writes. Next load --expect-searchable 142. Details/limits in
+docs/RETIREMENT_VERIFICATION.md. Earlier staging counts below are historical.
+
+## Latest: public-retirement source verification,2026-12-20
+
+147 records source-verified:139 direct HTML,8 explicit2007/2018 selected-operation
+checks. Only206art14 Markdown underscore escapes repaired. Corrected1568 identity
+to27/2023; true48/2022 separate pending identity. All147 staging-held,current0,
+with original backups/evidence. NOT ready to load: full amendments,116 replacement,
+2020 repeal/2008 scope and paragraph tables remain.122 tests:118 pass,4 DB skips.
+No retirement DB/embedding changes. See docs/RETIREMENT_VERIFICATION.md.
+
+Insurance user completed its194-provision load/201-chunk token validation/embedding;
+fund-answer test against173/174 passed the saved-source review. Older preparation
+notes below are historical, not the current loading status.
+
 ## Latest: insurance core ready to load,2026-12-20
 
 218 records;194 searchable (191 main +1088 standalone4/5/7). Complete2018 amendment
