@@ -307,6 +307,8 @@ def cancel_invoice(
         paid = db.scalar(select(invoice_paid_expr()).where(Invoice.id == invoice.id))
         if money(paid) > 0:
             raise conflict("A paid invoice cannot be cancelled; release its payments first")
+        line_ids = db.scalars(select(InvoiceLine.id).where(InvoiceLine.invoice_id == invoice.id)).all()
+        untie_installments(db, auth, list(line_ids))
         before = snapshot(invoice)
         apply_changes(invoice, {"status": InvoiceStatus.cancelled}, auth)
         audit_update(db, auth, invoice, before)
@@ -342,8 +344,13 @@ def update_line(
 ):
     line, invoice = load_line(db, auth, line_id)
     require_draft(invoice, "have its lines changed")
+    changes = body.model_dump(exclude_unset=True)
+    tied = db.scalar(select(FeeInstallment.id).where(FeeInstallment.invoice_line_id == line.id,
+                                                     FeeInstallment.deleted_at.is_(None)))
+    if tied is not None and any(changes.get(k, getattr(line, k)) != getattr(line, k) for k in ("amount", "kind")):
+        raise conflict("This line is tied to a fee instalment; untie it before changing amount or kind")
     before = snapshot(line)
-    apply_changes(line, body.model_dump(exclude_unset=True), auth)
+    apply_changes(line, changes, auth)
     audit_update(db, auth, line, before)
     db.commit()
     return full_invoice_out(db, auth, invoice.id)

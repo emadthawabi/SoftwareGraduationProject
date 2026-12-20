@@ -90,3 +90,33 @@ class InvoiceSummary(OutModel):
     total: Decimal
     collected: Decimal
     due: Decimal
+
+
+class FeeInstallmentCreate(InModel):
+    amount: PositiveMoney
+    due_on: date | None = None
+    invoice_line_id: uuid.UUID | None = None
+
+
+class FeeInstallmentUpdate(PatchModel):
+    not_null = ("amount",)
+
+    amount: PositiveMoney | None = None
+    due_on: date | None = None
+    invoice_line_id: uuid.UUID | None = None
+
+
+class FeeInstallmentOut(OutModel):
+    id: uuid.UUID
+    matter_id: uuid.UUID
+    amount: Decimal
+    due_on: date | None
+    invoice_line_id: uuid.UUID | None
+    invoice_id: uuid.UUID | None = None
+    invoice_number: str | None = None
+    paid: Decimal = Decimal("0.00")
+    remaining: Decimal = Decimal("0.00")
+    payment_status: PaymentStatus = PaymentStatus.unpaid
+    overdue: bool = False
+    created_at: datetime
+    updated_at: datetime
