@@ -1,5 +1,38 @@
 # Agent handoff — current state
 
+## Latest2026-12-20: insurance core READY TO LOAD
+
+Supersedes staging below:218 records,194 searchable (191 main +1088art4/5/7).
+Complete7-clause1088 PDF transcription and5 historical232 HTML clauses added.
+170/171 trusted pdf_transcribed_checked with PDF citations/provenance, effective
+2018-12-20 issuance. Main191 unchanged; no main192/193.12 older177 provisions held
+for applicability; no blanket repeal invented.10/232 excluded, repeal chain kept.
+Seven related documents still metadata-only:743/596/604/414/389/615/1447.
+Main1 definitions have derived boundaries preserving nested exception scope.
+All original baseline bodies unchanged.118 offline tests:114 pass,4 DB skips.
+Preview201 chunks all size-ready;9 nonblocking structure warnings. Token checks
+pending. No insurance DB or embedding writes. NEXT:
+python -m legal_rag.load data/corpus/insurance_law --expect-searchable 194
+See docs/INSURANCE_VERIFICATION.md; reconcile_insurance.py rebuilds from immutable
+pre-reconciliation baselines. verify_insurance.py is baseline-only; do not run it
+on the prepared218 records. Existing execution answer completeness issue remains.
+
+## Latest2026-12-20: insurance source verification
+
+insurance_law has206 supplied articles:9(191),10(3),177(12). Applied204
+verified_html and2 pdf_checked (main170/171 checked visually against both1088 PDF
+pages, Gazette special19 pp42–43). Restored15 missing title headings, removed only
+Markdown bullet escapes from9:117 with source match/hash update. Backups retained.
+All206 staging-held/current eligible0; no insurance DB load or embeddings. Nine
+related documents remain metadata-only. Next: ingest standalone1088 provisions,
+review177 applicability/repeals and paragraph boundaries before load. See
+docs/INSURANCE_VERIFICATION.md and legal_rag/verify_insurance.py.
+
+Execution user output answer-execution-detention-fixed.json reviewed:163(3)
+precautionary clause now included, but retrieved158 and its installment
+qualification still omitted. Pipeline loaded/embedded; answer completeness is NOT
+fully resolved. Do not claim that test passed or silently change the baseline.
+
 Latest answer change: arabic-evidence-v6 asks enumeration answers to cover relevant
 provisions; questions containing الحالات/الموانع/الاستثناءات additionally review the
 draft against the same sources in a second generation call (extra cost/latency).
