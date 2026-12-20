@@ -1,5 +1,27 @@
 # Progress
 
+## Latest: insurance core ready to load,2026-12-20
+
+218 records;194 searchable (191 main +1088 standalone4/5/7). Complete2018 amendment
+transcribed; historical232 clauses ingested.170/171 trusted PDF label/citations;
+main191 unchanged.12 older177 provisions remain applicability-held, seven related
+documents metadata-only. Scope is reviewed main/2018 core, not entire insurance
+legislation. Main1 derived definitions preserve nested conditions, source unchanged.
+118 tests:114 pass,4 optional DB skips. Actual mappings/hashes/IDs verified;
+201 preview chunks size-ready, token checks pending. No database/embedding writes.
+Next load --expect-searchable 194. See docs/INSURANCE_VERIFICATION.md.
+
+## Latest: insurance verification,2026-12-20
+
+206 supplied insurance records verified:204 HTML,2 PDF (170/171). Source-backed
+repairs:15 title headings restored and117 Markdown bullet escaping removed.
+Original backups and per-record report retained. No unmatched articles. All206
+remain staging-held pending operative/applicability review; no DB/embedding writes.
+Nine related metadata-only documents remain un-ingested. Next: complete1088's
+standalone provisions and review older fund decision177 before current-law load.
+See docs/INSURANCE_VERIFICATION.md. Execution answer-fixed test still omits158;
+163(3) is now included, so the prior completeness issue is only partially improved.
+
 ## Latest: answer completeness instructions
 
 Enumeration questions containing الحالات/الموانع/الاستثناءات now run a second
