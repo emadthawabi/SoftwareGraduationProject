@@ -1,5 +1,48 @@
 # Agent handoff — current state
 
+## Latest2026-12-20: embed RESTORED; tenancy core READY TO LOAD
+
+Restored embed.py exactly from parent of deletion commitfb03f7a. Same Gemini1536
+profile/request version; imports work.134 offline tests:130 pass,4 DB skips.
+Read-only retirement embedding preview:1 selected,0 uncached,no API/DB writes.
+
+Tenancy prepared37 records/21 searchable:39main13(includes4bis and5أ–5د),42waqf6,
+1364act3/4. Six1963waqf41 held; no fabricated repeal.40/43 amendment instructions
+archived. Definitions applied to main3 (publisher119/court11058 corroborate), main2
+unchanged; literal إرادة retained. Missing year1955 in5أ corroborated by publisher
+and restored with history. New2022act1364 fully reviewed/transcribed2PDFpages and
+4articles;4bis distinct ordinary4, effective publication2022-07-24.
+1964 scope corroborated courts PDFpp8/9. Original baselines/provenance retained.
+Actual mappings/IDs/hashes checked;23 preview chunks all size-ready,no holds;
+token checks pending. No tenancy database load or embedding calls.
+NEXT:python -m legal_rag.load data/corpus/landlords_and_tenants_law --expect-searchable 21
+See docs/TENANCY_VERIFICATION.md. verify_tenancy.py is baseline-only; rebuild current
+core via reconcile_tenancy.py immutable baselines. Full historical/waqf/territorial
+coverage not guaranteed. Older missing-module/staging notes below are historical.
+
+## Latest2026-12-20: tenancy source verified, not load-ready
+
+New landlords_and_tenants_law:32 records (28 ordinary+4 insertions5أ–5د),27
+verified_html,5 verified_page_text.39art4 explicit1958 15→30-day substitution;
+insertions exact43art3 spans. All bodies/hashes unchanged, backups preserved.
+All staging-held,current0. Next reconcile43art2 definition-number conflict
+(source says2, main definitions actually3),1963/1964 waqf relationship and
+rent-increase applicability/commencement; then paragraph metadata. See
+docs/TENANCY_VERIFICATION.md; verify_tenancy.py reproduces source audit.
+4 focused tests pass; actual IDs/hashes/loader mappings checked.
+
+NEW BLOCKER:legal_rag/embed.py is missing from current folder. Full-suite attempt
+has5 import errors in modules depending on it; do not claim full suite passing.
+git ls-files does not list that module; only migration/tests embed-related are
+tracked. It was not removed by tenancy work. Resolve before live search/answer
+or embedding. No tenancy DB/embedding changes.
+
+Retirement user completed142-provision load,154 chunks, token checks(all154
+eligible,max779tokens),embedding and answer-retirement-return-to-work.json.
+Saved answer116/118 passed source-grounding review; broader evaluation remains.
+Older READY TO LOAD retirement notes below are historical. Insurance core also
+loaded/embedded/tested; execution completeness issue still open.
+
 ## Latest2026-12-20: retirement core READY TO LOAD
 
 192 records,142 searchable (126 main +16 operative act sources); correct2022ID1398,
