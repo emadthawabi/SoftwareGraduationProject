@@ -1,6 +1,6 @@
 import enum
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
@@ -51,6 +51,9 @@ def write_audit(
 ) -> None:
     db.add(AuditLog(
         office_id=office_id,
+        # Stamped here, not by the database: rows of one transaction would all share now()
+        # and could not be shown in the order they happened.
+        at=datetime.now(timezone.utc),
         user_id=user_id,
         table_name=table_name,
         record_id=record_id,

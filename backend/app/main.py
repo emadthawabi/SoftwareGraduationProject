@@ -4,6 +4,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app.api import (
     attachments,
+    audit,
     auth,
     cases,
     clients,
@@ -68,6 +69,7 @@ app.include_router(receipts.router, prefix="/api")
 app.include_router(finance_summary.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(search.router, prefix="/api")
+app.include_router(audit.router, prefix="/api")
 
 
 @app.get("/api/health")
