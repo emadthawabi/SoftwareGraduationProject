@@ -121,7 +121,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     write_audit(db, office_id=user.office_id, user_id=user.id, table_name="users", record_id=user.id,
                 action=AuditAction.login_success)
     db.commit()
-    return user
+    return me_out(db, user)
 
 
 @router.post("/refresh", response_model=MeOut)
@@ -154,7 +154,7 @@ def refresh(
     session.revoked_at = utcnow()
     start_session(db, user, request, response)
     db.commit()
-    return user
+    return me_out(db, user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -173,6 +173,13 @@ def logout(
     clear_auth_cookies(response)
 
 
+def me_out(db: Session, user: User) -> dict:
+    """The logged-in user, with the office name so the interface can show it."""
+    data = MeOut.model_validate(user).model_dump()
+    data["office_name"] = db.scalar(select(Office.name).where(Office.id == user.office_id))
+    return data
+
+
 def current_user(db: Session, auth: AuthContext) -> User:
     user = db.scalar(select(User).where(
         User.id == auth.user_id,
@@ -187,7 +194,7 @@ def current_user(db: Session, auth: AuthContext) -> User:
 
 @router.get("/me", response_model=MeOut)
 def me(auth: AuthContext = Depends(get_auth), db: Session = Depends(get_db)):
-    return current_user(db, auth)
+    return me_out(db, current_user(db, auth))
 
 
 @router.post("/change-password", response_model=MeOut)
@@ -212,4 +219,4 @@ def change_password(
     start_session(db, user, request, response)
     audit_update(db, auth, user, before, extra={"password_changed": True})
     db.commit()
-    return user
+    return me_out(db, user)

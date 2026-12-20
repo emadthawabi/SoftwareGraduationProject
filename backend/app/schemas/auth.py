@@ -18,6 +18,7 @@ class MeOut(BaseModel):
     email: str
     role: UserRole
     must_change_password: bool
+    office_name: str | None = None
 
 
 class ChangePasswordIn(BaseModel):

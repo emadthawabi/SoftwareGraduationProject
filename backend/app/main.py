@@ -19,6 +19,7 @@ from app.api import (
     lists,
     matter_items,
     matter_people,
+    office,
     office_files,
     receipts,
     search,
@@ -70,6 +71,7 @@ app.include_router(finance_summary.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(search.router, prefix="/api")
 app.include_router(audit.router, prefix="/api")
+app.include_router(office.router, prefix="/api")
 
 
 @app.get("/api/health")
