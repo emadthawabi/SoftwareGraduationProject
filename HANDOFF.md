@@ -1,5 +1,43 @@
 # Agent handoff — current state
 
+## Latest2026-12-20: retirement core READY TO LOAD
+
+192 records,142 searchable (126 main +16 operative act sources); correct2022ID1398,
+2023ID1568. Reviewed2007/2018 operations +all8 pages2022/both2023/2020 repeal PDF.
+116 replaced;25 includes2023 paragraphs12/13 and checked36-row insurance table.
+39 flattened paragraph2 retained/3 repealed; unaffected paragraphs preserved.
+2008 expired31/03/2008; no fake ID.360 repealed by381;360/520 metadata-only.
+2018 source version activates publication2018-09-23 with retroactive2006-09-01
+effect stated in operative clause18;2022 publication2022-10-25;2023 issuance2023-09-06.
+Original backups/history/provenance retained. Pending IDs/statuses updated.
+126 tests:122 pass,4 DB skips.154 preview chunks size-ready,no holds,3 nonblocking
+structure warnings. Retirement nested splitting added, no change to other domains.
+No retirement database/embedding writes. NEXT:
+python -m legal_rag.load data/corpus/public_retirement_law --expect-searchable 142
+See docs/RETIREMENT_VERIFICATION.md; reconcile_retirement.py rebuilds from immutable
+baselines. verify_retirement.py is147-record baseline-only. Broader ancillary-law,
+territorial and full historical coverage not guaranteed. Execution generation
+completeness issue remains open; insurance core already loaded/embedded/tested.
+
+## Latest2026-12-20: public_retirement_law verified, NOT load-ready
+
+147 supplied articles (102:126 +206:21);139 verified_html,8 verified_page_text
+via scoped explicit2007/2018 operations. Only206art14 underscore escaping repaired;
+original legal wording/backups preserved. All147 staging-held,current eligible0.
+CRITICAL:1568 actually27/2023, not supplied48/2022; metadata/nested copies/relation
+titles corrected. Main page has mislinked2022 annotations. True48/2022 separate
+pending identity (no inventedID),27/2023 pending row resolved1568. Metadata-only
+108/1568 not ingested. Source pages/PDF saved;1568 PDF not fully reviewed/transcribed.
+Next full amendment/temporal reconciliation including obsolete116,2020 repeal and
+2008 scope, then paragraphs/load/chunks.122 tests:118 pass,4 DB skips. No retirement
+DB/embedding writes. See docs/RETIREMENT_VERIFICATION.md; verify_retirement.py.
+
+Insurance state has advanced beyond older READY TO LOAD notes: user completed
+loading194 searchable,201 chunks, token validation(all201 eligible,max534tokens),
+embedding and answer-insurance-fund.json test. Its173/174 answer is supported by
+retrieved texts; broader coverage remains limited as documented. Execution answer
+completeness issue remains open.
+
 ## Latest2026-12-20: insurance core READY TO LOAD
 
 Supersedes staging below:218 records,194 searchable (191 main +1088art4/5/7).
