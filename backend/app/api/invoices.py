@@ -13,7 +13,7 @@ from app.api.common import (
     apply_changes,
     ensure_unique,
     get_or_404,
-    like,
+    matcher,
     load_matter,
     office_today,
     page_params,
@@ -180,7 +180,7 @@ def list_invoices(
     if date_to is not None:
         query = query.where(Invoice.issued_on <= date_to)
     if page.q:
-        query = query.where(Invoice.number.ilike(like(page.q), escape="\\"))
+        query = query.where(matcher(page.q)(Invoice.number))
     query = query.order_by(Invoice.created_at.desc(), Invoice.id).limit(page.limit).offset(page.offset)
     rows = db.execute(query).all()
     lines = lines_of(db, auth, [invoice.id for invoice, _, _ in rows])

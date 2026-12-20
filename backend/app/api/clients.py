@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.api.common import Page, apply_changes, get_or_404, like, page_params, soft_delete
+from app.api.common import Page, apply_changes, get_or_404, matcher, page_params, soft_delete
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.models.client import Client
@@ -16,6 +16,11 @@ from app.services.audit import audit_create, audit_update, snapshot
 router = APIRouter(prefix="/clients", tags=["clients"])
 
 
+def client_search(q: str):
+    match = matcher(q)
+    return or_(match(Client.name), match(Client.national_id), match(Client.phone), match(Client.email))
+
+
 @router.get("", response_model=list[ClientOut])
 def list_clients(
     page: Page = Depends(page_params),
@@ -24,12 +29,7 @@ def list_clients(
 ):
     query = select(Client).where(Client.office_id == auth.office_id, Client.deleted_at.is_(None))
     if page.q:
-        pattern = like(page.q)
-        query = query.where(or_(
-            Client.name.ilike(pattern, escape="\\"),
-            Client.national_id.ilike(pattern, escape="\\"),
-            Client.phone.ilike(pattern, escape="\\"),
-        ))
+        query = query.where(client_search(page.q))
     query = query.order_by(Client.name, Client.id).limit(page.limit).offset(page.offset)
     return db.scalars(query).all()
 

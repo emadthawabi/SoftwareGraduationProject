@@ -12,7 +12,7 @@ from app.api.common import (
     apply_changes,
     ensure_unique,
     get_or_404,
-    like,
+    matcher,
     page_params,
     soft_delete,
     unprocessable,
@@ -57,8 +57,7 @@ def full_case_out(db: Session, auth: AuthContext, matter: Matter, case: Case) ->
 
 
 def search_condition(q: str) -> ColumnElement[bool]:
-    pattern = like(q)
-    match = lambda column: column.ilike(pattern, escape="\\")
+    match = matcher(q)
     return or_(
         match(Matter.title),
         match(Matter.internal_no),

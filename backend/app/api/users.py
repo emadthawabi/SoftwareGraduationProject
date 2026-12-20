@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.auth import revoke_user_sessions
+from app.api.common import matcher
 from app.core.security import AuthContext, hash_password, require_admin
 from app.db.session import get_db
 from app.models.office import User
@@ -36,8 +37,8 @@ def list_users(
 ):
     query = select(User).where(User.office_id == auth.office_id, User.deleted_at.is_(None))
     if q:
-        pattern = f"%{q.strip()}%"
-        query = query.where(or_(User.name.ilike(pattern), User.email.ilike(pattern)))
+        match = matcher(q.strip())
+        query = query.where(or_(match(User.name), match(User.email)))
     return db.scalars(query.order_by(User.name).limit(limit).offset(offset)).all()
 
 

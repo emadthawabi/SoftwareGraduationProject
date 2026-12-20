@@ -13,7 +13,7 @@ from app.api.common import (
     apply_changes,
     check_attachment,
     get_or_404,
-    like,
+    matcher,
     load_matter,
     office_today,
     page_params,
@@ -150,7 +150,7 @@ def list_expenses(
     if date_to is not None:
         query = query.where(Expense.spent_on <= date_to)
     if page.q:
-        query = query.where(Expense.description.ilike(like(page.q), escape="\\"))
+        query = query.where(matcher(page.q)(Expense.description))
     query = newest_first(query).limit(page.limit).offset(page.offset)
     return [row_out(*row) for row in db.execute(query).all()]
 

@@ -12,7 +12,7 @@ from app.api.common import (
     apply_changes,
     ensure_unique,
     get_or_404,
-    like,
+    matcher,
     office_today,
     page_params,
     soft_delete,
@@ -106,8 +106,7 @@ def check_blocks(kind: OfficeFileKind, company: Any, land: Any) -> None:
 
 
 def search_condition(q: str) -> ColumnElement[bool]:
-    pattern = like(q)
-    match = lambda column: column.ilike(pattern, escape="\\")
+    match = matcher(q)
     return or_(
         match(Matter.title), match(Matter.internal_no), match(OfficeFile.classification),
         match(CompanyDetails.company_name), match(CompanyDetails.registration_no),

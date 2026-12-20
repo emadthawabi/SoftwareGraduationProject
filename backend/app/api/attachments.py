@@ -7,7 +7,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.common import Page, apply_changes, get_or_404, like, load_matter, page_params, soft_delete, unprocessable
+from app.api.common import Page, apply_changes, get_or_404, matcher, load_matter, page_params, soft_delete, unprocessable
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.models.case import CourtSession, Judgment
@@ -187,7 +187,7 @@ def list_attachments(
     if category_id is not None:
         query = query.where(Attachment.category_id == category_id)
     if page.q:
-        query = query.where(Attachment.name.ilike(like(page.q), escape="\\"))
+        query = query.where(matcher(page.q)(Attachment.name))
     query = newest_first(query).limit(page.limit).offset(page.offset)
     return [row_out(*row) for row in db.execute(query).all()]
 

@@ -2,10 +2,12 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -43,6 +45,35 @@ def page_params(
 def like(q: str) -> str:
     escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return f"%{escaped}%"
+
+
+# Arabic search: these letters count as the same, and diacritics (تشكيل) and tatweel are ignored,
+# so "احمد" finds "أحمد" and "مدرسه" finds "مدرسة". Applied to both the text and the search words.
+ARABIC_FOLDS = (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ٱ", "ا"), ("ة", "ه"), ("ى", "ي"))
+ARABIC_MARKS = tuple(chr(c) for c in range(0x064B, 0x0653)) + ("\u0670", "\u0640")
+
+
+def fold(text: str) -> str:
+    for letter, same in ARABIC_FOLDS:
+        text = text.replace(letter, same)
+    for mark in ARABIC_MARKS:
+        text = text.replace(mark, "")
+    return text
+
+
+def folded(column: Any) -> Any:
+    """The same folding as fold(), done by the database (replace() exists in PostgreSQL and SQLite)."""
+    for letter, same in ARABIC_FOLDS:
+        column = func.replace(column, letter, same)
+    for mark in ARABIC_MARKS:
+        column = func.replace(column, mark, "")
+    return column
+
+
+def matcher(q: str) -> Callable[[Any], ColumnElement[bool]]:
+    """match(column): the column contains q, ignoring case and the Arabic differences above."""
+    pattern = like(fold(q))
+    return lambda column: folded(column).ilike(pattern, escape="\\")
 
 
 def get_or_404(db: Session, auth: AuthContext, model: Any, obj_id: uuid.UUID, detail: str = "Not found") -> Any:
