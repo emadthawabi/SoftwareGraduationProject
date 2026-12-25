@@ -108,15 +108,43 @@ def seed_data(client):
     files = {"file": ("وكالة.pdf", b"%PDF-1.4 smoke", "application/pdf")}
     response = client.post(f"/api/clients/{person['id']}/attachments", files=files)
     assert response.status_code == 201, response.text
+    case_id, first = case["id"], stage["id"]
+    lawyer = next(u for u in client.get("/api/users/directory").json() if u["role"] == "lawyer")
+    post(client, f"/api/cases/{case_id}/opponents", name="ورثة محمود الخالدي", address="نابلس")
+    post(client, f"/api/matters/{case_id}/lawyers", user_id=lawyer["id"], role="assistant")
+    files = {"file": ("محضر.pdf", b"%PDF-1.4 minutes", "application/pdf")}
+    response = client.post(f"/api/matters/{case_id}/attachments", files=files)
+    assert response.status_code == 201, response.text
+    minutes = response.json()
+    post(client, f"/api/stages/{first}/sessions", scheduled_at=when(-5), status="held", decision="تأجيل لسماع البينات",
+         minutes_attachment_id=minutes["id"], attending_lawyer_id=me["id"])
+    judgment = post(client, f"/api/stages/{first}/judgments", kind="judgment", issued_on=day(-3), result="لصالح الموكل",
+                    copy_attachment_id=minutes["id"])
+    post(client, f"/api/matters/{case_id}/deadlines", kind="appeal", judgment_id=judgment["id"], starts_on=day(-3),
+         duration_days=30, trigger_event="تبليغ الحكم")
+    response = client.patch(f"/api/stages/{first}", json={"status": "ended", "ended_on": day(-2)})
+    assert response.status_code == 200, response.text
+    appeal = post(client, f"/api/cases/{case_id}/stages", level="appeal", court="court_of_appeal", case_no="87/2026",
+                  previous_stage_id=first, started_on=day(-1))
+    post(client, f"/api/stages/{appeal['id']}/sessions", scheduled_at=when(9))
+    post(client, f"/api/matters/{case_id}/procedures", text="قيد الدعوى وتسجيلها", done_on=day(-30), stage_id=first)
+    post(client, f"/api/matters/{case_id}/expenses", description="رسوم تبليغ", amount="40")
+    post(client, f"/api/matters/{case_id}/fee-installments", amount="1000", due_on=day(-2))
+    archived = post(client, "/api/cases", title="نزاع عمالي – فصل تعسفي", internal_no="C-2", status="closed")
+    post(client, f"/api/cases/{archived['id']}/archive")
     return {"me": me, "person": person, "company": company, "case": case, "stage": stage, "invoice": invoice,
-            "exec": execution, "office": office_file}
+            "exec": execution, "office": office_file, "case2": archived}
 
 
 def routes(ids):
     """The connected pages. Later parts add to this list."""
     person, company = ids["person"]["id"], ids["company"]["id"]
+    case_id = ids["case"]["id"]
+    tabs = ["stages", "sessions", "judgments", "deadlines", "procedures", "plan", "finance", "files", "history"]
+    case_pages = ["#cases", f"#case-{case_id}", *[f"#case-{case_id}@{t}" for t in tabs],
+                  f"#case-{ids['case2']['id']}", "#sessions"]
     return ["#dashboard", "#clients", f"#client-{person}", f"#client-{person}@invoices", f"#client-{person}@exec",
-            f"#client-{person}@office", f"#client-{person}@files", f"#client-{company}"]
+            f"#client-{person}@office", f"#client-{person}@files", f"#client-{company}", *case_pages]
 
 
 def test_pages_render(admin_client):
@@ -125,3 +153,7 @@ def test_pages_render(admin_client):
 
 def test_unknown_client_page(admin_client):
     run_smoke(["#client-00000000-0000-0000-0000-000000000000"])
+
+
+def test_unknown_case_page(admin_client):
+    run_smoke(["#case-00000000-0000-0000-0000-000000000000"])

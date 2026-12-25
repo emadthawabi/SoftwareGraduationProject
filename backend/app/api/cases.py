@@ -28,7 +28,7 @@ from app.models.shared import LawyerRole, MatterClient, MatterLawyer
 from app.schemas.case import CASE_FIELDS, MATTER_FIELDS, CaseCreate, CaseOut, CaseUpdate
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
 from app.services.matter_people import principal_clients, principal_lawyers
-from app.services.stages import current_stages, next_sessions
+from app.services.stages import current_stages, next_sessions, opponent_names
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -41,6 +41,7 @@ def computed_fields(db: Session, auth: AuthContext, ids: list[uuid.UUID]) -> dic
         "next_session": next_sessions(db, auth.office_id, ids),
         "principal_client": principal_clients(db, auth.office_id, ids),
         "principal_lawyer": principal_lawyers(db, auth.office_id, ids),
+        "opponents": opponent_names(db, auth.office_id, ids),
     }
     return {i: {name: values.get(i) for name, values in parts.items()} for i in ids}
 

@@ -16,7 +16,7 @@ css/style.css                         Layout + grayscale design tokens
 js/01-data.js                         Demo data (`db`) and constants (lawyers, statuses, stages)
 js/02-core.js                         Helpers, router, shared UI pieces (tables, forms, drawer, toast), event delegation
 js/03-shell.js                        Sidebar, top bar, global search, "New" menu
-js/04-dashboard-cases.js              Form schemas, generic sub-collection handlers, Dashboard, Cases list + detail
+js/04-dashboard-cases.js              Shared file-page pieces, Dashboard, Cases list + detail, demo form schemas
 js/05-sessions-clients-finance.js     Sessions, Clients (+detail), Invoices, Expenses
 js/06-enforcement-office-files.js     Enforcement cases (+detail), Office files: general / companies / lands (+detail)
 js/07-main.js                         Boot
@@ -32,7 +32,9 @@ js/07-main.js                         Boot
   `data-go="case-1"` navigate, `data-act="name"` -> `ACT[name]`, `data-form="name"` -> `FORM[name]`,
   `data-change`/`data-input` -> `CHG`/`INP`. No inline JavaScript in templates.
 - **Forms:** schemas in `SCH` (04-dashboard-cases.js) drive the drawer forms; inline "quick add" forms use `inl()`.
-- **Sub-collections** (procedures, plan, expenses, papers, tasks...) share generic handlers: `FORM.subAdd`, `ACT.subDel`, `ACT.subToggle`.
+- **Sub-items of a file** (procedures, required items, tasks, expenses, instalments, opponents, judgments, deadlines)
+  have one entry each in `ITEM` and share `FORM.itemAdd/itemSave` and `ACT.itemEdit/itemDel/itemToggle`.
+  The demo pages still use `FORM.subAdd`, `ACT.subDel`, `ACT.subToggle`.
 - **Styling:** layout only, in grayscale (no colors, no shadows). All colors are variables in `:root` at the top of `css/style.css`, so a color scheme can be added later by editing those values.
 
 ## Add a page
@@ -53,6 +55,8 @@ js/07-main.js                         Boot
   `isMissing` / `notFound` for detail pages.
 - A `LIST.x` function may return HTML or a Promise; `refreshList()` shows only the latest answer.
 - Lists for selects are cached (`loadClients`, `loadLists`); call `dropCache` after a change.
+- Also shared: `sessionTable`, `procList`, `reqList`, `installmentsCard`, `invoiceTable`, `peopleCards`, `historyCard`;
+  `loadDirectory`/`userOpts`/`userName` for lawyers, `loadCaseOpts`/`caseOpts` for case selects.
 - Attachments: `filesCard(title, path, rows, emptyText)` gives upload, preview, edit and delete.
 - Ids are UUID strings: `route()` keeps everything after the first `-` as the id.
 - `tests/render_smoke.mjs` renders pages in Node against a running backend (see `tests/README.md`).

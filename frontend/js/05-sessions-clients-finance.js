@@ -1,15 +1,97 @@
 'use strict';
-/* ===== sessions ===== */
-function sessionsFiltered(){const w=ui.f.sessions.when;return db.sessions.filter(s=>w==='all'||(w==='upcoming'?daysTo(s.date)>=0:daysTo(s.date)<0)).sort((a,b)=>w==='past'?(b.date+b.time).localeCompare(a.date+a.time):(a.date+a.time).localeCompare(b.date+b.time))}
-const sessTable=l=>table([{h:'الموعد',f:s=>`<div>${dueTag(s.date)}</div><div class="small muted"><bdi class="num">${esc(s.time)}</bdi></div>`},{h:'القضية',f:s=>{const c=C(s.caseId);return `<a data-go="case-${c.id}" class="cell-title">${esc(c.title)}</a><div class="small muted">رقم الدعوى <bdi class="num">${esc(c.courtNo)}</bdi> · ${esc(c.court)}</div>`}},{h:'ملاحظات',f:s=>esc(s.notes),cls:'hide-m'},{h:'سبب التأجيل',f:s=>s.postpone?badge(s.postpone,'warn'):'<span class="faint">لا يوجد</span>'},{h:'',f:s=>rowBtns('editSession','delSession',s.id)}],l);
-LIST.sessions=()=>{const w=ui.f.sessions.when,l=sessionsFiltered();if(!l.length)return empty('لا توجد جلسات','calendar');if(w!=='upcoming')return sessTable(l);
- const g=[['اليوم وغداً',l.filter(s=>daysTo(s.date)<=1)],['خلال 7 أيام',l.filter(s=>daysTo(s.date)>1&&daysTo(s.date)<=7)],['لاحقاً',l.filter(s=>daysTo(s.date)>7)]];return g.filter(x=>x[1].length).map(([t,a])=>`<div class="group-title">${t} (${a.length})</div>${sessTable(a)}`).join('')};
-PAGES.sessions=()=>head({title:'الجلسات',sub:'مواعيد الجلسات ورقم الدعوى والمحكمة وأسباب التأجيل',actions:`<button class="btn primary" data-act="newSession">${icon('plus',16)} جلسة جديدة</button>`})+`<section class="card"><div class="toolbar">${seg('sessWhen',[['upcoming','القادمة'],['past','السابقة'],['all','الكل']],ui.f.sessions.when)}</div><div id="list">${LIST.sessions()}</div></section>`;
+/* ===== sessions (the case page and #sessions) ===== */
+const SESSION_CLS={scheduled:'info',held:'ok',postponed:'warn',cancelled:'neutral'};
+const stageLabel=s=>`${lbl('StageLevel',s.level)}${s.court?' · '+lbl('Court',s.court):''}${s.case_no?' · '+s.case_no:''}${s.status==='ended'?' (منتهية)':''}`;
+const sessionWhen={h:'الموعد',f:s=>`<div>${dueTag(localDate(s.scheduled_at),s.status!=='scheduled')}</div><div class="small muted"><bdi class="num">${localTime(s.scheduled_at)}</bdi></div>`};
+const sessionCase={h:'القضية',f:s=>`<a data-go="case-${s.case_id}" class="cell-title">${esc(s.case_title)}</a><div class="small muted">رقم الدعوى <bdi class="num">${esc(s.case_no||'—')}</bdi> · ${esc(s.court?lbl('Court',s.court):'—')}</div>`};
+const sessionStage={h:'المرحلة',f:s=>`${badge(lbl('StageLevel',s.stage_level))}<div class="small muted"><bdi class="num">${esc(s.case_no||'')}</bdi></div>`};
+function sessionNotes(s){
+ const sub=s.substituting_for_id?' بالإنابة عن '+esc(userName(s.substituting_for_id)):'';
+ return esc(s.notes||'')+(s.decision?`<div class="small"><b>القرار:</b> ${esc(s.decision)}</div>`:'')+
+  (s.attending_lawyer_id?`<div class="small muted">الحاضر: ${esc(userName(s.attending_lawyer_id))}${sub}</div>`:'')+
+  (s.minutes_attachment_id?`<div>${attLink(s.minutes_attachment_id,'المحضر')}</div>`:'');
+}
+const sessionButtons=s=>rowBtns('editSession','delSession',s.id,s.status==='scheduled'?`<button class="btn ghost sm" data-act="postponeSession" data-id="${s.id}">تأجيل</button>`:'');
+function sessionTable(rows,{caseCol=false,emptyText='لا توجد جلسات'}={}){
+ return table([sessionWhen,caseCol?sessionCase:sessionStage,
+  {h:'الحالة',f:s=>badge(lbl('SessionStatus',s.status),SESSION_CLS[s.status])},
+  {h:'ملاحظات',f:sessionNotes,cls:'hide-m'},
+  {h:'سبب التأجيل',f:s=>s.postponement_reason?badge(s.postponement_reason,'warn'):'<span class="faint">لا يوجد</span>'},
+  {h:'',f:sessionButtons}],rows,{emptyText});
+}
+/* the drawer of a session: a case (from "جديد"), a stage (from a case) or neither (editing) */
+function sessionFields({stages,cases}){
+ return [...(cases?[{k:'case_id',l:'القضية',type:'select',opts:()=>caseOpts('— اختر —'),req:1,full:1}]:[]),
+  ...(stages?[{k:'stage_id',l:'المرحلة',type:'select',opts:stages.map(s=>[s.id,stageLabel(s)]),req:1,full:1}]:[]),
+  {k:'date',l:'تاريخ الجلسة',type:'date',req:1},{k:'time',l:'الوقت',type:'time',def:'10:00'},
+  {k:'status',l:'الحالة',type:'select',opts:()=>opts('SessionStatus')},
+  {k:'attending_lawyer_id',l:'المحامي الحاضر',type:'select',opts:()=>userOpts()},
+  {k:'substituting_for_id',l:'بالإنابة عن',type:'select',opts:()=>userOpts()},
+  {k:'postponement_reason',l:'سبب التأجيل (إن وُجد)',full:1},{k:'decision',l:'قرار الجلسة',type:'textarea',full:1},
+  {k:'notes',l:'ملاحظات',type:'textarea',full:1},{k:'minutes',l:'محضر الجلسة (ملف)',type:'file',accept:'.pdf,image/*',full:1}];
+}
+const newSessionDrawer=(fields,vals,attrs='')=>openDrawer('جلسة جديدة','saveSession',fields,{date:today(),status:'scheduled',...vals},attrs);
+ACT.newSession=async d=>{
+ try{
+  if(d.stage){await loadDirectory();return newSessionDrawer(sessionFields({}),{},`data-stage="${d.stage}" data-case="${d.case}"`)}
+  if(d.case){
+   const [stages]=await Promise.all([api('GET',`/api/cases/${d.case}/stages`),loadDirectory()]);
+   if(!stages.length)return toast('أضف مرحلة للقضية أولاً (تبويب المراحل والأطراف)');
+   const cur=stages.find(s=>s.status==='ongoing')||stages[stages.length-1];
+   return newSessionDrawer(sessionFields({stages}),{stage_id:cur.id},`data-case="${d.case}"`);
+  }
+  await Promise.all([loadCaseOpts(),loadDirectory()]);
+  newSessionDrawer(sessionFields({cases:true}),{});
+ }catch(e){fail(e)}
+};
+ACT.editSession=async d=>{const s=ROWS.get(d.id);
+ try{await loadDirectory()}catch(e){return fail(e)}
+ openDrawer('تعديل الجلسة','saveSession',sessionFields({}),{...s,date:localDate(s.scheduled_at),time:localTime(s.scheduled_at)},`data-id="${s.id}" data-case="${s.case_id}"`)};
+FORM.saveSession=async(v,d,f)=>{
+ const caseId=v.case_id||d.case;
+ let stageId=v.stage_id||d.stage;
+ if(!d.id&&!stageId){
+  stageId=(CACHE.cases||[]).find(x=>x.id===caseId)?.current_stage?.id;
+  if(!stageId)return toast('لا توجد مرحلة جارية لهذه القضية؛ أضف مرحلة من صفحة القضية');
+ }
+ busy(f,true);
+ try{
+  const text=k=>v[k]?.trim()||null;
+  const body={scheduled_at:toIso(v.date,v.time),status:v.status||'scheduled',attending_lawyer_id:v.attending_lawyer_id||null,
+   substituting_for_id:v.substituting_for_id||null,postponement_reason:text('postponement_reason'),decision:text('decision'),notes:text('notes')};
+  if(v.minutes instanceof File&&v.minutes.size)body.minutes_attachment_id=(await upload(`/api/matters/${caseId}/attachments`,v.minutes)).id;
+  await api(d.id?'PATCH':'POST',d.id?`/api/sessions/${d.id}`:`/api/stages/${stageId}/sessions`,{body});
+  dropCache('cases');toast('تم حفظ الجلسة');closeOverlay();refresh();
+ }catch(e){fail(e)}
+ finally{busy(f,false)}};
+ACT.delSession=d=>confirmDlg('حذف هذه الجلسة؟',async()=>{
+ try{await api('DELETE',`/api/sessions/${d.id}`);dropCache('cases');toast('تم الحذف');refresh()}catch(e){fail(e)}});
+ACT.postponeSession=d=>{const s=ROWS.get(d.id);
+ openDrawer('تأجيل الجلسة','postponeSession',[{k:'date',l:'موعد الجلسة الجديدة',type:'date',req:1},{k:'time',l:'الوقت',type:'time',def:localTime(s.scheduled_at)},{k:'postponement_reason',l:'سبب التأجيل',req:1,full:1}],
+  {date:today()},`data-id="${s.id}" data-stage="${s.stage_id}"`)};
+/* two records: the old session becomes "postponed" and a new one is scheduled after it */
+FORM.postponeSession=async(v,d,f)=>{const s=ROWS.get(d.id);busy(f,true);
+ try{
+  await api('PATCH',`/api/sessions/${d.id}`,{body:{status:'postponed',postponement_reason:v.postponement_reason}});
+  await api('POST',`/api/stages/${d.stage}/sessions`,{body:{scheduled_at:toIso(v.date,v.time),status:'scheduled',previous_session_id:d.id,attending_lawyer_id:s.attending_lawyer_id||null}});
+  dropCache('cases');toast('تم تأجيل الجلسة وإضافة الموعد الجديد');closeOverlay();refresh();
+ }catch(e){fail(e)}
+ finally{busy(f,false)}};
+/* upcoming sessions are grouped by how soon they are */
+function sessionGroups(rows){
+ const n=s=>daysTo(localDate(s.scheduled_at));
+ const groups=[['اليوم وغداً',rows.filter(s=>n(s)<=1)],['خلال 7 أيام',rows.filter(s=>n(s)>1&&n(s)<=7)],['لاحقاً',rows.filter(s=>n(s)>7)]];
+ return groups.filter(g=>g[1].length).map(([t,a])=>`<div class="group-title">${t} (${a.length})</div>${sessionTable(a,{caseCol:true})}`).join('');
+}
+LIST.sessions=async()=>{const f=ui.f.sessions;
+ const rows=keep(await api('GET','/api/sessions',{query:{when:f.when,status:f.status,limit:200}}));
+ if(!rows.length)return empty('لا توجد جلسات','calendar');
+ return f.when==='upcoming'?sessionGroups(rows):sessionTable(rows,{caseCol:true})};
+PAGES.sessions=async()=>{await loadDirectory();const list=await LIST.sessions();
+ const toolbar=seg('sessWhen',[['upcoming','القادمة'],['past','السابقة'],['all','الكل']],ui.f.sessions.when)+filterSelect('sessions','status',optsBlank('SessionStatus','كل الحالات'));
+ return head({title:'الجلسات',sub:'مواعيد الجلسات ورقم الدعوى والمحكمة وأسباب التأجيل',actions:`<button class="btn primary" data-act="newSession">${icon('plus',16)} جلسة جديدة</button>`})+`<section class="card"><div class="toolbar">${toolbar}</div><div id="list">${list}</div></section>`};
 ACT.sessWhen=d=>{ui.f.sessions.when=d.v;refresh()};
-ACT.newSession=d=>openDrawer('جلسة جديدة','saveSession',SCH.session,{caseId:d.case||db.cases[0]?.id,date:today(),time:'10:00'});
-ACT.editSession=d=>openDrawer('تعديل الجلسة','saveSession',SCH.session,byId(db.sessions,d.id),`data-id="${d.id}"`);
-FORM.saveSession=(v,d)=>{const o=castForm(v);if(d.id)Object.assign(byId(db.sessions,d.id),o);else db.sessions.push({id:nid(),...o});toast('تم حفظ الجلسة');closeOverlay();refresh()};
-ACT.delSession=d=>confirmDlg('حذف هذه الجلسة؟',()=>{removeId(db.sessions,d.id);toast('تم الحذف');refresh()});
+CONNECTED.add('sessions');
 /* ===== clients ===== */
 Object.assign(ERR_DETAIL,{'Client is linked to a file; unlink it first':'لا يمكن حذف عميل مرتبط بقضايا أو ملفات','Client not found':'العميل غير موجود'});
 SCH.client=[{k:'name',l:'اسم العميل',req:1,full:1},{k:'type',l:'نوع العميل',type:'select',opts:()=>opts('ClientType'),req:1},{k:'national_id',l:'رقم الهوية / رقم التسجيل'},{k:'phone',l:'الهاتف',type:'tel'},{k:'email',l:'البريد الإلكتروني',type:'email'},{k:'address',l:'العنوان',full:1},{k:'notes',l:'ملاحظات',type:'textarea',full:1}];
