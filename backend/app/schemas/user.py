@@ -40,6 +40,15 @@ class ResetPasswordIn(BaseModel):
     temporary_password: str = Field(min_length=8, max_length=128)
 
 
+class DirectoryUser(BaseModel):
+    """What every user may know about a colleague, e.g. to assign a lawyer."""
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    role: UserRole
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
