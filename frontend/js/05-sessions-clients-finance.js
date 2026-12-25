@@ -11,21 +11,53 @@ ACT.editSession=d=>openDrawer('تعديل الجلسة','saveSession',SCH.sessio
 FORM.saveSession=(v,d)=>{const o=castForm(v);if(d.id)Object.assign(byId(db.sessions,d.id),o);else db.sessions.push({id:nid(),...o});toast('تم حفظ الجلسة');closeOverlay();refresh()};
 ACT.delSession=d=>confirmDlg('حذف هذه الجلسة؟',()=>{removeId(db.sessions,d.id);toast('تم الحذف');refresh()});
 /* ===== clients ===== */
-const clientFees=c=>sum(db.cases.filter(x=>x.clientId===c.id),x=>x.fee);
-const clientDue=c=>sum(db.invoices.filter(i=>i.clientId===c.id),i=>i.amount-i.paid);
-LIST.clients=()=>{const q=ui.f.clients.q.toLowerCase(),l=db.clients.filter(c=>!q||[c.name,c.phone,c.email].join(' ').toLowerCase().includes(q));return table([{h:'العميل',f:c=>`<div class="cell-title">${esc(c.name)}</div>`},{h:'التواصل',f:c=>`<div><bdi class="num">${esc(c.phone)}</bdi></div><div class="small muted">${esc(c.email)}</div>`,cls:'hide-m'},{h:'القضايا',f:c=>db.cases.filter(x=>x.clientId===c.id).length},{h:'الأتعاب المتفق عليها',f:c=>money(clientFees(c))},{h:'المستحق',f:c=>clientDue(c)?`<span class="badge bad">${money(clientDue(c))}</span>`:'<span class="faint">—</span>'},{h:'',f:c=>rowBtns('editClient','delClient',c.id)}],l,{go:c=>'client-'+c.id,emptyText:'لا يوجد عملاء مطابقون'})};
-PAGES.clients=()=>head({title:'العملاء',sub:`${db.clients.length} عميل`,actions:`<button class="btn primary" data-act="newClient">${icon('plus',16)} عميل جديد</button>`})+`<section class="card"><div class="toolbar"><input type="search" placeholder="ابحث بالاسم أو الهاتف..." value="${esc(ui.f.clients.q)}" data-input="filter" data-p="clients" data-key="q"></div><div id="list">${LIST.clients()}</div></section>`;
-ACT.newClient=()=>openDrawer('عميل جديد','saveClient',SCH.client,{});
-ACT.editClient=d=>openDrawer('تعديل العميل','saveClient',SCH.client,CL(d.id),`data-id="${d.id}"`);
-FORM.saveClient=(v,d)=>{if(d.id)Object.assign(CL(d.id),v);else db.clients.push({id:nid(),...v});toast('تم حفظ العميل');closeOverlay();refresh()};
-ACT.delClient=d=>{const used=db.cases.some(c=>c.clientId===+d.id)||db.invoices.some(i=>i.clientId===+d.id)||db.exec.some(x=>x.clientId===+d.id)||db.office.some(x=>x.clientId===+d.id);if(used)return toast('لا يمكن حذف عميل مرتبط بقضايا أو ملفات');confirmDlg('حذف هذا العميل؟',()=>{removeId(db.clients,d.id);toast('تم الحذف');go('clients')})};
-PAGES.client=id=>{const c=CL(id);if(!c)return head({title:'العميل غير موجود'});const cs=db.cases.filter(x=>x.clientId===c.id),inv=db.invoices.filter(i=>i.clientId===c.id),ex=db.exec.filter(x=>x.clientId===c.id),of=db.office.filter(x=>x.clientId===c.id),tab=ui.tab.client;let body='';
- if(tab==='cases')body=card('',table([{h:'القضية',f:x=>`<div class="cell-title">${esc(x.title)}</div>`},{h:'المرحلة',f:x=>badge(STAGES[x.stage])},{h:'الأتعاب',f:x=>money(x.fee)},{h:'الحالة',f:x=>badge(...STATUS[x.status])}],cs,{go:x=>'case-'+x.id,emptyText:'لا توجد قضايا'}),{pad:false});
- if(tab==='invoices')body=card('',table([{h:'التاريخ',f:i=>dt(i.date)},{h:'القضية',f:i=>esc(C(i.caseId)?.title||'—')},{h:'القيمة',f:i=>money(i.amount)},{h:'المسدَّد',f:i=>money(i.paid)},{h:'الحالة',f:i=>invBadge(i)}],inv,{emptyText:'لا توجد فواتير'}),{pad:false});
- if(tab==='exec')body=card('',table([{h:'الملف',f:x=>`<div class="cell-title">${esc(x.execNo)}</div>`},{h:'المدين',f:x=>esc(x.debtor)},{h:'القيمة',f:x=>money(x.value)},{h:'المقبوض',f:x=>money(sum(x.payments,p=>p.amount))}],ex,{go:x=>'exec-'+x.id,emptyText:'لا توجد ملفات تنفيذية'}),{pad:false});
- if(tab==='office')body=card('',table([{h:'الملف',f:x=>`<div class="cell-title">${esc(x.title)}</div>`},{h:'النوع',f:x=>badge(OFFICE_KINDS[x.kind])},{h:'الحالة',f:x=>badge(x.status==='open'?'مفتوح':'مغلق',x.status==='open'?'ok':'')}],of,{go:x=>'office-'+x.id,emptyText:'لا توجد ملفات'}),{pad:false});
- return head({crumbs:[{t:'العملاء',go:'clients'},{t:c.name}],title:esc(c.name),sub:`<bdi class="num">${esc(c.phone)}</bdi> · ${esc(c.email)}`,actions:`<button class="btn" data-act="editClient" data-id="${c.id}">${icon('edit',16)} تعديل</button>`})+
- `<div class="grid g4" style="margin-bottom:16px">${stat({l:'القضايا',v:cs.length})}${stat({l:'الأتعاب المتفق عليها',v:money(clientFees(c))})}${stat({l:'المفوتر',v:money(sum(inv,i=>i.amount)),s:`المسدَّد ${money(sum(inv,i=>i.paid))}`})}${stat({l:'المستحق',v:money(clientDue(c)),cls:clientDue(c)?'bad':''})}</div>${tabsBar('client',[['cases','القضايا',cs.length],['invoices','الفواتير',inv.length],['exec','التنفيذ',ex.length],['office','ملفات المكتب',of.length]],tab)}${body}`};
+Object.assign(ERR_DETAIL,{'Client is linked to a file; unlink it first':'لا يمكن حذف عميل مرتبط بقضايا أو ملفات','Client not found':'العميل غير موجود'});
+SCH.client=[{k:'name',l:'اسم العميل',req:1,full:1},{k:'type',l:'نوع العميل',type:'select',opts:()=>opts('ClientType'),req:1},{k:'national_id',l:'رقم الهوية / رقم التسجيل'},{k:'phone',l:'الهاتف',type:'tel'},{k:'email',l:'البريد الإلكتروني',type:'email'},{k:'address',l:'العنوان',full:1},{k:'notes',l:'ملاحظات',type:'textarea',full:1}];
+const dash='<span class="faint">—</span>';
+const CLIENT_COLS=[{h:'العميل',f:c=>`<div class="cell-title">${esc(c.name)}</div><div class="small muted">${esc(lbl('ClientType',c.type))}</div>`},
+ {h:'التواصل',f:c=>`<div><bdi class="num">${esc(c.phone||'')}</bdi></div><div class="small muted">${esc(c.email||'')}</div>`,cls:'hide-m'},
+ {h:'القضايا',f:c=>c.cases},
+ {h:'الأتعاب المتفق عليها',f:c=>money(c.agreed_fees)},
+ {h:'المستحق',f:c=>num(c.invoice_due)>0?`<span class="badge bad">${money(c.invoice_due)}</span>`:dash},
+ {h:'',f:c=>rowBtns('editClient','delClient',c.id)}];
+LIST.clients=async()=>{const rows=keep(await api('GET','/api/clients',{query:{q:ui.f.clients.q,limit:200}}));return table(CLIENT_COLS,rows,{go:c=>'client-'+c.id,emptyText:'لا يوجد عملاء مطابقون'})};
+PAGES.clients=async()=>{const [list]=await Promise.all([LIST.clients(),loadCounts()]);
+ return head({title:'العملاء',sub:`${NAV_COUNTS.clients??0} عميل`,actions:`<button class="btn primary" data-act="newClient">${icon('plus',16)} عميل جديد</button>`})+`<section class="card"><div class="toolbar"><input type="search" placeholder="ابحث بالاسم أو الهاتف أو رقم الهوية..." value="${esc(ui.f.clients.q)}" data-input="filter" data-p="clients" data-key="q"></div><div id="list">${list}</div></section>`};
+ACT.newClient=()=>openDrawer('عميل جديد','saveClient',SCH.client,{type:'individual'});
+ACT.editClient=d=>openDrawer('تعديل العميل','saveClient',SCH.client,ROWS.get(d.id),`data-id="${d.id}"`);
+FORM.saveClient=async(v,d,f)=>{busy(f,true);
+ try{
+  await api(d.id?'PATCH':'POST',d.id?`/api/clients/${d.id}`:'/api/clients',{body:clean(v)});
+  dropCache('clients');toast('تم حفظ العميل');closeOverlay();refresh();
+ }catch(e){fail(e)}
+ busy(f,false)};
+ACT.delClient=d=>confirmDlg('حذف هذا العميل؟',async()=>{
+ try{await api('DELETE',`/api/clients/${d.id}`);dropCache('clients');toast('تم الحذف');go('clients')}catch(e){fail(e)}});
+/* client detail: one table per tab */
+const clientCases=rows=>table([{h:'القضية',f:x=>`<div class="cell-title">${esc(x.title)}</div><div class="small muted">${esc(x.internal_no)}</div>`},{h:'المرحلة',f:x=>x.current_stage?badge(lbl('StageLevel',x.current_stage.level)):dash},{h:'الأتعاب',f:x=>moneyOr(x.agreed_fee)},{h:'الحالة',f:x=>statusBadge(x.status)}],rows,{go:x=>'case-'+x.id,emptyText:'لا توجد قضايا'});
+const clientInvoices=rows=>table([{h:'التاريخ',f:i=>dt(i.issued_on)},{h:'الرقم',f:i=>`<bdi class="num">${esc(i.number)}</bdi>`},{h:'القضية',f:i=>esc(i.matter_title||'—')},{h:'القيمة',f:i=>money(i.total)},{h:'المسدَّد',f:i=>money(i.paid)},{h:'الحالة',f:i=>invoiceBadge(i)}],rows,{go:PAGES.invoice?i=>'invoice-'+i.id:undefined,emptyText:'لا توجد فواتير'});
+const clientExecs=rows=>table([{h:'الملف',f:x=>`<div class="cell-title">${esc(x.exec_no||x.title)}</div>`},{h:'المدين',f:x=>esc(x.debtors.map(p=>p.name).join('، ')||'—')},{h:'القيمة',f:x=>moneyOr(x.value)},{h:'المقبوض',f:x=>money(x.collected)}],rows,{go:x=>'exec-'+x.id,emptyText:'لا توجد ملفات تنفيذية'});
+const clientOffice=rows=>table([{h:'الملف',f:x=>`<div class="cell-title">${esc(x.title)}</div>`},{h:'النوع',f:x=>badge(lbl('OfficeFileKind',x.kind))},{h:'الحالة',f:x=>statusBadge(x.status)}],rows,{go:x=>'office-'+x.id,emptyText:'لا توجد ملفات'});
+const clientStats=(caseCount,f)=>`<div class="grid g4" style="margin-bottom:16px">${stat({l:'القضايا',v:caseCount})}${stat({l:'الأتعاب المتفق عليها',v:money(f.agreed_fees)})}${stat({l:'المفوتر',v:money(f.invoiced),s:`المسدَّد ${money(f.invoice_paid)}`})}${stat({l:'المستحق',v:money(f.invoice_due),cls:num(f.invoice_due)?'bad':'',s:num(f.unallocated)>0?'مقبوض غير مخصّص '+money(f.unallocated):''})}</div>`;
+async function loadClient(id){
+ const q={query:{client_id:id,limit:200}},base=`/api/clients/${id}`;
+ return Promise.all([api('GET',base),api('GET',base+'/finance'),api('GET','/api/cases',q),api('GET','/api/invoices',q),
+  api('GET','/api/execs',q),api('GET','/api/office-files',q),api('GET',base+'/attachments')]);
+}
+PAGES.client=async id=>{
+ let data;
+ try{data=await loadClient(id)}catch(e){if(isMissing(e))return notFound('العميل غير موجود','clients','العودة للعملاء');throw e}
+ const [c,finance,cases,invoices,execs,offices,files]=data,tab=ui.tab.client;
+ keep(c,files);
+ let body='';
+ if(tab==='cases')body=card('',clientCases(cases),{pad:false});
+ if(tab==='invoices')body=card('',clientInvoices(invoices),{pad:false});
+ if(tab==='exec')body=card('',clientExecs(execs),{pad:false});
+ if(tab==='office')body=card('',clientOffice(offices),{pad:false});
+ if(tab==='files')body=filesCard('مرفقات العميل',`/api/clients/${c.id}/attachments`,files,'لا توجد مرفقات للعميل.');
+ return head({crumbs:[{t:'العملاء',go:'clients'},{t:c.name}],title:esc(c.name),sub:`${badge(lbl('ClientType',c.type))} <bdi class="num">${esc(c.phone||'')}</bdi>${c.email?' · '+esc(c.email):''}`,actions:`<button class="btn" data-act="editClient" data-id="${c.id}">${icon('edit',16)} تعديل</button>`})+
+ clientStats(cases.length,finance)+tabsBar('client',[['cases','القضايا',cases.length],['invoices','الفواتير',invoices.length],['exec','التنفيذ',execs.length],['office','ملفات المكتب',offices.length],['files','المرفقات',files.length]],tab)+body};
+CONNECTED.add('clients');CONNECTED.add('client');
 /* ===== invoices ===== */
 LIST.invoices=()=>{const s=ui.f.invoices.status,l=db.invoices.filter(i=>!s||(s==='paid'?i.paid>=i.amount:s==='partial'?i.paid>0&&i.paid<i.amount:i.paid===0));return table([{h:'العميل',f:i=>`<a data-go="client-${i.clientId}" class="cell-title">${esc(clientName(i.clientId))}</a><div class="small muted">${esc(C(i.caseId)?.title||'بدون قضية')}</div>`},{h:'التاريخ',f:i=>dt(i.date),cls:'hide-m'},{h:'القيمة',f:i=>money(i.amount)},{h:'المسدَّد',f:i=>`${money(i.paid)}<div style="width:90px;margin-top:4px">${progress(i.amount?i.paid/i.amount*100:0)}</div>`},{h:'المتبقي',f:i=>money(i.amount-i.paid)},{h:'الحالة',f:invBadge},{h:'',f:i=>rowBtns('editInvoice','delInvoice',i.id)}],l,{emptyText:'لا توجد فواتير'})};
 PAGES.invoices=()=>{const t=sum(db.invoices,i=>i.amount),p=sum(db.invoices,i=>i.paid);return head({title:'الفواتير',sub:'متابعة الفواتير والمدفوعات والمبالغ المستحقة',actions:`<button class="btn primary" data-act="newInvoice">${icon('plus',16)} فاتورة جديدة</button>`})+`<div class="grid g3" style="margin-bottom:16px">${stat({l:'إجمالي الفواتير',v:money(t)})}${stat({l:'المحصّل',v:money(p),cls:'ok'})}${stat({l:'المستحق',v:money(t-p),cls:t-p?'bad':''})}</div><section class="card"><div class="toolbar">${seg('invFilter',[['','الكل'],['unpaid','غير مسدّدة'],['partial','جزئياً'],['paid','مسدّدة']],ui.f.invoices.status)}</div><div id="list">${LIST.invoices()}</div></section>`};

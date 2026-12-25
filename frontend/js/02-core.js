@@ -2,8 +2,22 @@
 /* ===== helpers ===== */
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=n=>'₪'+Number(n||0).toLocaleString('en-US');
-const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const money=n=>'₪'+Number(n||0).toLocaleString('en-US',{maximumFractionDigits:2});  // the API sends "1500.00"
+const moneyOr=n=>n===null||n===undefined||n===''?'<span class="faint">—</span>':money(n);
+const num=n=>Number(n||0);
+/* the office time zone: "today" and session times do not depend on the computer's zone */
+const OFFICE_TZ='Asia/Hebron';
+const _tzFmt=new Intl.DateTimeFormat('en-GB',{timeZone:OFFICE_TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function tzParts(date){const o={};for(const p of _tzFmt.formatToParts(date))o[p.type]=p.value;return {y:o.year,m:o.month,d:o.day,h:o.hour==='24'?'00':o.hour,mi:o.minute}}
+const today=()=>{const p=tzParts(new Date());return `${p.y}-${p.m}-${p.d}`};
+const localDate=iso=>{if(!iso)return '';const p=tzParts(new Date(iso));return `${p.y}-${p.m}-${p.d}`};
+const localTime=iso=>{if(!iso)return '';const p=tzParts(new Date(iso));return `${p.h}:${p.mi}`};
+const dtTime=iso=>iso?`${dt(localDate(iso))} <bdi class="num">${localTime(iso)}</bdi>`:'—';
+/* office wall time -> UTC ISO string (for scheduled_at) */
+function toIso(date,time){const [y,mo,d]=date.split('-').map(Number),[h,mi]=(time||'00:00').split(':').map(Number);
+ const want=Date.UTC(y,mo-1,d,h,mi);let ts=want;
+ for(let i=0;i<2;i++){const p=tzParts(new Date(ts));ts+=want-Date.UTC(+p.y,+p.m-1,+p.d,+p.h,+p.mi)}
+ return new Date(ts).toISOString()}
 const daysTo=d=>Math.round((new Date(d+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5);
 const rel=d=>{if(!d)return'';const n=daysTo(d);return n===0?'اليوم':n===1?'غداً':n===-1?'أمس':n>0?`بعد ${n} يوم`:`منذ ${-n} يوم`};
 const dt=d=>d?`<bdi class="num">${esc(d)}</bdi>`:'—';
@@ -30,12 +44,24 @@ async function loadMeta(){
 }
 /* handled=true means the login or change-password screen is already shown */
 class ApiError extends Error{constructor(status,detail){super(typeof detail==='string'?detail:'HTTP '+status);this.status=status;this.detail=detail;this.handled=false}}
-const ERR_DETAIL={'Invalid email or password':'البريد الإلكتروني أو كلمة المرور غير صحيحة','Current password is incorrect':'كلمة المرور الحالية غير صحيحة','New password must be different':'كلمة المرور الجديدة يجب أن تختلف عن الحالية','Not authenticated':'يجب تسجيل الدخول','Password change required':'يجب تغيير كلمة المرور','Admin only':'هذا الإجراء لمدير المكتب فقط'};
+const ERR_DETAIL={'Invalid email or password':'البريد الإلكتروني أو كلمة المرور غير صحيحة','Current password is incorrect':'كلمة المرور الحالية غير صحيحة','New password must be different':'كلمة المرور الجديدة يجب أن تختلف عن الحالية','Not authenticated':'يجب تسجيل الدخول','Password change required':'يجب تغيير كلمة المرور','Admin only':'هذا الإجراء لمدير المكتب فقط','Allowed files: PDF, images, Word, Excel and text':'نوع الملف غير مسموح','File is empty':'الملف فارغ'};
 const ERR_STATUS={0:'تعذّر الاتصال بالخادم',401:'يجب تسجيل الدخول',403:'غير مسموح',404:'غير موجود',409:'تعارض مع بيانات موجودة',413:'الملف أكبر من الحد المسموح',415:'نوع الملف غير مسموح',422:'البيانات المدخلة غير صحيحة',500:'حدث خطأ في الخادم'};
+const ERR_PATTERNS=[[/^File is larger than (\d+) MB$/,m=>`الملف أكبر من ${m[1]} ميغابايت`]];
+/* the Arabic label of a field in the open form, else its API name */
+const fieldLabel=n=>$(`#overlay [name="${n}"]`)?.closest?.('.fld')?.querySelector?.('span')?.textContent?.replace(' *','')||n;
+function textOf(detail){
+ if(ERR_DETAIL[detail])return ERR_DETAIL[detail];
+ for(const [pattern,make] of ERR_PATTERNS){const m=detail.match(pattern);if(m)return make(m)}
+ return detail;
+}
+function invalidText(list){  // FastAPI validation errors: [{loc,msg,type}]
+ const names=[...new Set(list.map(x=>x.loc?.[x.loc.length-1]).filter(n=>typeof n==='string'))].map(fieldLabel);
+ return ERR_STATUS[422]+(names.length?` (${names.join('، ')})`:'');
+}
 function errorText(e){
  const d=e?.detail;
- if(typeof d==='string'&&d)return ERR_DETAIL[d]||d;
- if(Array.isArray(d)&&d.length)return d.map(x=>x.msg).join('، ');
+ if(typeof d==='string'&&d)return textOf(d);
+ if(Array.isArray(d)&&d.length)return invalidText(d);
  return ERR_STATUS[e?.status]||(e?.status>=500?ERR_STATUS[500]:'حدث خطأ غير متوقع');
 }
 function fail(e){if(e?.handled)return;console.error(e);toast(errorText(e))}
@@ -85,12 +111,13 @@ function renderPage(){
  if(!ME||!$('#page'))return Promise.resolve();
  const {r,id}=route();const key=r+'-'+id;
  if(key!==_lastKey){ui.tab[r]=(pendingTab&&pendingTab.r===r)?pendingTab.v:(TABS_DEFAULT[r]||'');pendingTab=null;_lastKey=key}
- const seq=++_renderSeq,y=window.scrollY,keep=window.__keepScroll!==false;
+ const seq=++_renderSeq,y=window.scrollY,keepScroll=window.__keepScroll!==false;
  window.__renderError=null;
- const write=html=>{if(seq!==_renderSeq)return;$('#page').innerHTML=html;if(keep)window.scrollTo(0,y)};
+ const write=html=>{if(seq!==_renderSeq)return;$('#page').innerHTML=html;if(keepScroll)window.scrollTo(0,y)};
  const show=html=>write(demoNote(r)+html);
  const showError=e=>{if(seq!==_renderSeq||e?.handled)return;window.__renderError=e;console.error(e);write(errorCard(e))};
  let out;
+ ROWS.clear();
  try{out=PAGES[r](id)}catch(e){syncNav(r);showError(e);return Promise.resolve()}
  syncNav(r);
  if(typeof out?.then!=='function'){show(out);return Promise.resolve()}
@@ -123,9 +150,38 @@ function closeOverlay(){$('#overlay').classList.remove('show');$('#overlay').inn
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),2600)}
 function preview(f){openDialog(`<h2>${esc(f.name)}</h2>${f.type?.startsWith('image/')?`<img src="${f.url}" alt="">`:'<div class="callout info">تم إرفاق الملف، ولا تتوفر معاينة لهذا النوع داخل الصفحة. في النظام الفعلي يمكن فتحه وتنزيله.</div>'}<div class="dfoot"><button class="btn" data-act="closeOverlay">إغلاق</button></div>`)}
 const mkFile=f=>{const o={id:nid(),name:f.name,size:f.size,type:f.type||'',url:URL.createObjectURL(f),date:today()};window.__files=window.__files||{};window.__files[o.id]=o;return o};
-const fileChip=(f,delAct,attrs)=>`<span class="chip">${f.type?.startsWith('image/')?`<img class="thumb" style="width:22px;height:22px" src="${f.url}" alt="">`:icon('clip',14)}<a data-act="viewFile" data-fid="${f.id}" ${attrs}>${esc(f.name)}</a><span class="faint">${fmtSize(f.size)}</span><button title="حذف" data-act="${delAct}" data-fid="${f.id}" ${attrs}>×</button></span>`;
 function refresh(){return renderPage()}
-function refreshList(){const {r}=route();const el=$('#list');if(el&&LIST[r])el.innerHTML=LIST[r]()}
+/* ===== forms and pages that use the API ===== */
+const clean=v=>Object.fromEntries(Object.entries(v).filter(([,x])=>!(x instanceof File)).map(([k,x])=>[k,typeof x==='string'&&x.trim()===''?null:x]));
+const busy=(f,on)=>{const b=f?.querySelector?.('button:not([type=button])');if(b)b.disabled=on};
+const debounce=(fn,ms)=>{let t;return (...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}};
+const isMissing=e=>e?.status===404||e?.status===422;
+const notFound=(title,back,label)=>head({title,actions:`<button class="btn" data-go="${back}">${label}</button>`});
+/* rows of the current page by id: the edit drawers read from here */
+const ROWS=new Map();
+const keep=(...a)=>{for(const x of a.flat())if(x&&x.id)ROWS.set(String(x.id),x);return a.length===1?a[0]:a};
+/* LIST[r]() returns HTML or a Promise of HTML; only the latest answer is shown */
+let _listSeq=0;
+async function refreshList(){const {r}=route();if(!$('#list')||!LIST[r])return;const seq=++_listSeq;
+ try{const html=await LIST[r]();if(seq===_listSeq&&$('#list'))$('#list').innerHTML=html}catch(e){if(seq===_listSeq)fail(e)}}
+const refreshListSoon=debounce(refreshList,300);
+/* caches: cleared only by dropCache; a failed load is not cached */
+const CACHE={};
+const cached=(key,load)=>CACHE[key]?Promise.resolve(CACHE[key]):load().then(x=>(CACHE[key]=x));
+const dropCache=(...keys)=>keys.forEach(k=>delete CACHE[k]);
+const loadClients=()=>cached('clients',()=>api('GET','/api/clients',{query:{limit:200}}));
+const clientOpts=blank=>(blank?[['',typeof blank==='string'?blank:'—']]:[]).concat((CACHE.clients||[]).map(c=>[c.id,c.name]));
+const loadLists=kind=>cached('list:'+kind,()=>api('GET','/api/lists',{query:{kind}}));
+const listOpts=kind=>[['','— بدون تصنيف —']].concat((CACHE['list:'+kind]||[]).map(x=>[x.id,x.name]));
+const optsBlank=(name,blank='—')=>[['',blank]].concat(opts(name));
+/* status badges and file routes */
+const STATUS_CLS={open:'info',on_hold:'warn',closed:'neutral'},PAY_CLS={paid:'ok',partial:'warn',unpaid:'bad'};
+const statusBadge=s=>badge(lbl('MatterStatus',s),STATUS_CLS[s]||'');
+const payBadge=s=>badge(lbl('PaymentStatus',s),PAY_CLS[s]||'');
+const invoiceBadge=i=>i.status==='issued'?payBadge(i.payment_status):badge(lbl('InvoiceStatus',i.status),i.status==='cancelled'?'neutral':'warn');
+const archivedBadge=x=>x?.archived_at?badge('مؤرشف','neutral'):'';
+const MATTER_ROUTE={case:'case-',enforcement:'exec-',office:'office-'};
+const matterGo=(type,id)=>MATTER_ROUTE[type]?MATTER_ROUTE[type]+id:'dashboard';
 /* delegated events */
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-act]');
@@ -140,6 +196,39 @@ ACT.closeOverlay=closeOverlay;ACT.confirmYes=()=>{const f=window.__confirm;close
 ACT.tab=d=>{ui.tab[d.k]=d.v;refresh()};
 ACT.back=()=>history.back();
 ACT.retryPage=()=>refresh();
-ACT.viewFile=(d,el)=>{const f=window.__files?.[d.fid];if(f)preview(f)};
+/* ===== attachments ===== */
+const fileUrl=(id,inline)=>`/api/attachments/${id}/file${inline?'?inline=true':''}`;
+const isImage=m=>/^image\/(jpeg|png|webp)$/.test(m||'');
+const isPreviewable=m=>isImage(m)||m==='application/pdf';
+function upload(path,file,fields={}){const form=new FormData();form.append('file',file);
+ for(const [k,v] of Object.entries(fields))if(v)form.append(k,v);return api('POST',path,{form})}
+/* takes an API attachment; also the old mkFile objects (url/type/size) of the demo pages */
+const fileChip=(a,delAct,attrs='')=>{const mime=a.mime_type??a.type??'',size=a.size_bytes??a.size??0,src=a.url||fileUrl(a.id,true);
+ const pic=isImage(mime)||(a.url&&mime.startsWith('image/'))?`<img class="thumb" style="width:22px;height:22px" src="${src}" alt="">`:icon('clip',14);
+ const del=delAct?`<button title="حذف" data-act="${delAct}" data-fid="${a.id}" ${attrs}>×</button>`:'';
+ return `<span class="chip">${pic}<a data-act="viewFile" data-fid="${a.id}" ${attrs}>${esc(a.name)}</a><span class="faint">${fmtSize(size)}</span>${del}</span>`};
+const attLink=(id,label='عرض الملف')=>id?`<a data-act="viewFile" data-fid="${id}">${icon('clip',14)} ${esc(label)}</a>`:'';
+/* the server forbids frames (X-Frame-Options), so a PDF opens in a new window instead */
+function showAttachment(a){const url=fileUrl(a.id,true);
+ const body=isImage(a.mime_type)?`<img src="${url}" alt="">`:a.mime_type==='application/pdf'?`<iframe src="${url}" title="${esc(a.name)}" style="width:100%;height:60vh;border:0"></iframe>`:'<div class="callout info">لا تتوفر معاينة لهذا النوع داخل الصفحة. استخدم زر التنزيل.</div>';
+ const open=isPreviewable(a.mime_type)?`<a class="btn" href="${url}" target="_blank" rel="noopener">فتح في نافذة جديدة</a>`:'';
+ openDialog(`<h2>${esc(a.name)}</h2>${body}<div class="dfoot"><a class="btn primary" href="${fileUrl(a.id)}" download>تنزيل</a>${open}<button class="btn" data-act="closeOverlay">إغلاق</button></div>`)}
+/* the GET also renews an expired login before <img> or the new window loads the file */
+ACT.viewFile=async d=>{const old=window.__files?.[d.fid];if(old)return preview(old);
+ try{showAttachment(await api('GET',`/api/attachments/${d.fid}`))}catch(e){fail(e)}};
+const attRow=a=>`<div class="row"><div class="grow">${fileChip(a,'delAtt')}</div>${a.category_name?badge(a.category_name):''}<span class="small muted">أُرفق ${dt(localDate(a.created_at))}${a.uploaded_by_name?' · '+esc(a.uploaded_by_name):''}</span><button class="btn ghost icon" title="تعديل" data-act="editAtt" data-id="${a.id}">${icon('edit',16)}</button></div>`;
+const filesCard=(title,path,rows,emptyText)=>card(title,rows.length?`<div class="list">${rows.map(attRow).join('')}</div>`:empty(emptyText,'clip'),{actions:`<label class="btn primary sm filebtn">${icon('upload',14)} إرفاق ملفات<input type="file" multiple data-change="uploadFiles" data-path="${path}"></label>`});
+CHG.uploadFiles=async(d,el)=>{let n=0;
+ for(const file of [...el.files]){try{await upload(d.path,file);n++}catch(e){fail(e)}}
+ el.value='';if(n){toast(`تم رفع ${n} ملف`);refresh()}};
+ACT.delAtt=d=>confirmDlg('حذف هذا المرفق؟ سيُزال من كل مكان مرتبط به.',async()=>{
+ try{await api('DELETE',`/api/attachments/${d.fid}`);toast('تم حذف المرفق');refresh()}catch(e){fail(e)}});
+ACT.editAtt=async d=>{
+ try{await loadLists('attachment_category')}catch(e){return fail(e)}
+ openDrawer('تعديل المرفق','saveAtt',[{k:'name',l:'اسم الملف',req:1,full:1},{k:'category_id',l:'التصنيف',type:'select',opts:()=>listOpts('attachment_category'),full:1}],ROWS.get(d.id),`data-id="${d.id}"`)};
+FORM.saveAtt=async(v,d,f)=>{busy(f,true);
+ try{await api('PATCH',`/api/attachments/${d.id}`,{body:{name:v.name,category_id:v.category_id||null}});toast('تم حفظ المرفق');closeOverlay();refresh()}
+ catch(e){fail(e)}
+ busy(f,false)};
 const regFiles=a=>{window.__files=window.__files||{};a.forEach(f=>window.__files[f.id]=f)};
 const closeMenus=()=>$$('.menu-pop').forEach(m=>m.hidden=true);

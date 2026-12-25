@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
 from pydantic import Field
 
@@ -40,3 +41,10 @@ class ClientOut(OutModel):
     notes: str | None
     created_at: datetime
     updated_at: datetime
+
+
+class ClientRow(ClientOut):
+    """A row of the clients list, with the client's totals."""
+    cases: int = 0
+    agreed_fees: Decimal = Decimal("0.00")
+    invoice_due: Decimal = Decimal("0.00")

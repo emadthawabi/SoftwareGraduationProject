@@ -48,6 +48,12 @@ js/07-main.js                         Boot
   from `GET /api/meta` (`lbl(enum, value)`, `opts(enum)` for selects).
 - A page function may return HTML or a Promise of HTML; `renderPage()` shows a loading card and an error
   card with a retry button. Add a page's route name to `CONNECTED` once it uses the API.
+- Shared helpers (`02-core.js`): `today()`, `localDate`, `localTime`, `toIso` (office time zone Asia/Hebron);
+  `money`, `moneyOr`, `num`; `clean`, `busy` for forms; `keep(rows)` / `ROWS` for edit drawers;
+  `isMissing` / `notFound` for detail pages.
+- A `LIST.x` function may return HTML or a Promise; `refreshList()` shows only the latest answer.
+- Lists for selects are cached (`loadClients`, `loadLists`); call `dropCache` after a change.
+- Attachments: `filesCard(title, path, rows, emptyText)` gives upload, preview, edit and delete.
 - Ids are UUID strings: `route()` keeps everything after the first `-` as the id.
 - `tests/render_smoke.mjs` renders pages in Node against a running backend (see `tests/README.md`).
 

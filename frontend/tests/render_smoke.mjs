@@ -222,7 +222,15 @@ async function renderRoute(route) {
   page.innerHTML = '';
   vm.runInContext('window.__renderError = undefined', context);
   try {
-    location.hash = route;
+    // "#route@tab" opens the page on that tab
+    const at = route.indexOf('@');
+    const hashPart = at < 0 ? route : route.slice(0, at), tab = at < 0 ? '' : route.slice(at + 1);
+    vm.runInContext('pendingTab=null', context);
+    if (tab) {
+      const r = hashPart.replace(/^#/, '').split('-')[0];
+      vm.runInContext(`ui.tab[${JSON.stringify(r)}]=${JSON.stringify(tab)};pendingTab=${JSON.stringify({ r, v: tab })};`, context);
+    }
+    location.hash = hashPart;
     await withTimeout(vm.runInContext('renderPage()', context), 'renderPage()');
     await settle();
   } catch (e) {

@@ -269,7 +269,9 @@ def download_attachment(
         media_type=media_type,
         filename=storage.download_name(attachment.name, attachment.mime_type),
         content_disposition_type="inline" if show else "attachment",
-        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"},
+        # Our own pages may show the file in a frame (PDF preview); other sites may not.
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store",
+                 "X-Frame-Options": "SAMEORIGIN", "Content-Security-Policy": "frame-ancestors 'self'"},
     )
 
 

@@ -6,6 +6,7 @@ from app.models.audit import AuditAction, AuditLog
 from app.models.case import Case
 from app.models.matter import Matter
 from tests.conftest import login, make_user, new_client
+from tests.test_clients import create as create_person
 
 CASE = {
     "title": "نزاع ميراث",
@@ -181,3 +182,16 @@ def test_archive(lawyer_client, db_session):
 def test_unknown_and_bad_ids(lawyer_client):
     assert lawyer_client.get(f"/api/cases/{uuid.uuid4()}").status_code == 404
     assert lawyer_client.get("/api/cases/not-a-uuid").status_code == 422
+
+
+def test_list_by_client(lawyer_client):
+    first = create_person(lawyer_client)
+    second = create_person(lawyer_client, name="عميل ثان")
+    a = create(lawyer_client, client_id=first["id"])
+    create(lawyer_client, internal_no="B-1", client_id=second["id"])
+    c = create(lawyer_client, internal_no="C-1")
+    linked = lawyer_client.post(f"/api/matters/{c['id']}/clients",
+                                json={"client_id": first["id"], "is_principal": False})
+    assert linked.status_code == 201, linked.text
+    found = lawyer_client.get(f"/api/cases?client_id={first['id']}").json()
+    assert {item["id"] for item in found} == {a["id"], c["id"]}

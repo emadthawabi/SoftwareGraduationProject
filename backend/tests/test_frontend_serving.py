@@ -46,3 +46,13 @@ def test_swagger_pages_skip_the_content_policy(anon):
     assert docs.status_code == 200 and "content-security-policy" not in docs.headers
     assert docs.headers["x-frame-options"] == "DENY"
     assert "content-security-policy" in anon.get("/api/health").headers
+
+
+def test_attachment_file_may_be_framed_by_our_own_pages(lawyer_client):
+    from tests.test_attachments import add
+
+    item = add(lawyer_client)
+    headers = lawyer_client.get(f"/api/attachments/{item['id']}/file?inline=true").headers
+    assert headers["x-frame-options"] == "SAMEORIGIN"
+    assert headers["content-security-policy"] == "frame-ancestors 'self'"
+    assert lawyer_client.get("/api/health").headers["x-frame-options"] == "DENY"

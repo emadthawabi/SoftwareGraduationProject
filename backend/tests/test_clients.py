@@ -117,3 +117,26 @@ def test_soft_delete_keeps_the_row(lawyer_client, db_session):
 def test_unknown_and_bad_ids(lawyer_client):
     assert lawyer_client.get(f"/api/clients/{uuid.uuid4()}").status_code == 404
     assert lawyer_client.get("/api/clients/not-a-uuid").status_code == 422
+
+
+def test_list_totals(lawyer_client):
+    # imported here because those test modules import `create` from this one
+    from tests.test_cases import create as create_case
+    from tests.test_office_files import create as create_office_file
+    from tests.test_receipts import issued_invoice, receive
+    from tests.test_invoices import create as create_invoice
+
+    person = create(lawyer_client, name="أ")
+    create(lawyer_client, name="ب")
+    case = create_case(lawyer_client, client_id=person["id"], agreed_fee="1000")
+    archived = create_case(lawyer_client, internal_no="Q-2", client_id=person["id"], agreed_fee="500")
+    lawyer_client.post(f"/api/cases/{archived['id']}/archive")
+    create_office_file(lawyer_client, client_id=person["id"], agreed_fee="300")
+    lines = [{"kind": "fees", "description": "أتعاب", "amount": "1000"}]
+    invoice = issued_invoice(lawyer_client, case["id"], lines=lines)
+    receive(lawyer_client, person["id"], amount="400", allocations=[{"invoice_id": invoice["id"]}])
+    create_invoice(lawyer_client, case["id"], lines=[{**lines[0], "amount": "999"}])
+
+    busy, idle = lawyer_client.get("/api/clients").json()
+    assert (busy["cases"], busy["agreed_fees"], busy["invoice_due"]) == (1, "1800.00", "600.00")
+    assert (idle["cases"], idle["agreed_fees"], idle["invoice_due"]) == (0, "0.00", "0.00")

@@ -1,5 +1,5 @@
 """لوحة التحكم: one call with everything the dashboard shows. Nothing here is stored."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -23,7 +23,7 @@ from app.models.matter import Matter, MatterStatus, MatterType
 from app.models.office import User
 from app.models.office_file import OfficeFile
 from app.models.shared import RequiredItem, RequiredItemStatus, Task, TaskKind, TaskStatus
-from app.schemas.dashboard import AttentionKind, DashboardOut
+from app.schemas.dashboard import AttentionKind, DashboardOut, NavCounts
 from app.services.execs import ZERO, money, money_totals
 from app.services.finance import fee_paid_by_matter, installment_paid
 
@@ -111,23 +111,36 @@ def attention(db: Session, auth: AuthContext) -> list[dict]:
     return items[:ATTENTION_LIMIT]
 
 
-def cards(db: Session, auth: AuthContext) -> dict[str, Any]:
-    now, today = utcnow(), office_today()
-    open_cases = db.scalar(select(func.count()).select_from(Matter).where(
-        Matter.office_id == auth.office_id, Matter.type == MatterType.case, Matter.deleted_at.is_(None),
+def open_files(db: Session, auth: AuthContext, type_: MatterType) -> int:
+    return db.scalar(select(func.count()).select_from(Matter).where(
+        Matter.office_id == auth.office_id, Matter.type == type_, Matter.deleted_at.is_(None),
         Matter.archived_at.is_(None), Matter.status == MatterStatus.open))
-    clients = db.scalar(select(func.count()).select_from(Client).where(
+
+
+def client_count(db: Session, auth: AuthContext) -> int:
+    return db.scalar(select(func.count()).select_from(Client).where(
         Client.office_id == auth.office_id, Client.deleted_at.is_(None)))
+
+
+def sessions_this_week(db: Session, auth: AuthContext) -> tuple[int, datetime | None]:
+    """How many sessions are scheduled in the next 7 days, and when the nearest one is."""
+    now = utcnow()
     week = (visible_sessions(auth)
             .where(CourtSession.status == SessionStatus.scheduled, CourtSession.scheduled_at >= now,
                    CourtSession.scheduled_at < now + timedelta(days=THIS_WEEK))
             .with_only_columns(func.count(), func.min(CourtSession.scheduled_at)))
-    sessions_count, nearest = db.execute(week).one()
+    count, nearest = db.execute(week).one()
+    return count, nearest
+
+
+def cards(db: Session, auth: AuthContext) -> dict[str, Any]:
+    today = office_today()
+    sessions_count, nearest = sessions_this_week(db, auth)
     overdue = db.scalar(
         select(func.count()).select_from(Task).join(Matter, Matter.id == Task.matter_id)
         .where(*live_files(auth), Task.deleted_at.is_(None), Task.status == TaskStatus.pending,
                Task.due_on < today))
-    return {"open_cases": open_cases, "clients": clients, "sessions_next_7_days": sessions_count,
+    return {"open_cases": open_files(db, auth, MatterType.case), "clients": client_count(db, auth), "sessions_next_7_days": sessions_count,
             "nearest_session_at": nearest, "overdue_tasks": overdue,
             "fees_due": issued_invoices(db, auth)["invoice_due"],
             "exec_not_handed_over": exec_summary(auth=auth, db=db)["not_handed_over"]}
@@ -156,9 +169,24 @@ def dashboard(
         "cards": cards(db, auth),
         "attention": attention(db, auth),
         "latest_cases": list_cases(page=Page(q=None, limit=4, offset=0), status_filter=None, case_type=None,
-                                   archived=False, lawyer_id=None, auth=auth, db=db),
+                                   archived=False, lawyer_id=None, client_id=None, auth=auth, db=db),
         "upcoming_sessions": calendar(when=When.upcoming, date_from=None, date_to=None,
                                       status_filter=SessionStatus.scheduled, attending_lawyer_id=None,
                                       page=Page(q=None, limit=5, offset=0), auth=auth, db=db),
         "money": money_summary(db, auth),
+    }
+
+
+@router.get("/nav-counts", response_model=NavCounts)
+def nav_counts(
+    auth: AuthContext = Depends(require_password_changed),
+    db: Session = Depends(get_db),
+):
+    """The numbers next to the sidebar links."""
+    return {
+        "open_cases": open_files(db, auth, MatterType.case),
+        "sessions_next_7_days": sessions_this_week(db, auth)[0],
+        "open_execs": open_files(db, auth, MatterType.enforcement),
+        "open_office_files": open_files(db, auth, MatterType.office),
+        "clients": client_count(db, auth),
     }
