@@ -10,8 +10,8 @@ const dt=d=>d?`<bdi class="num">${esc(d)}</bdi>`:'—';
 const dueTag=(due,done)=>{if(!due)return'<span class="muted">بلا موعد</span>';if(done)return dt(due);const n=daysTo(due);return `<span class="badge ${n<0?'bad':n<=3?'warn':''}">${dt(due)} · ${rel(due)}</span>`};
 const isLate=(due,done)=>!done&&due&&daysTo(due)<0;
 let _id=5000;const nid=()=>++_id;
-const byId=(arr,id)=>arr.find(x=>x.id===Number(id));
-const removeId=(arr,id)=>{const i=arr.findIndex(x=>x.id===Number(id));if(i>=0)arr.splice(i,1)};
+const byId=(arr,id)=>arr.find(x=>String(x.id)===String(id));
+const removeId=(arr,id)=>{const i=arr.findIndex(x=>String(x.id)===String(id));if(i>=0)arr.splice(i,1)};
 const C=id=>byId(db.cases,id),CL=id=>byId(db.clients,id);
 const clientName=id=>CL(id)?.name||'—';
 const sum=(a,f)=>a.reduce((s,x)=>s+(f?f(x):x),0);
@@ -19,14 +19,84 @@ const badge=(t,k='')=>`<span class="badge ${k}">${esc(t)}</span>`;
 const ICONS={home:'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',briefcase:'M3 7h18v13H3z M9 7V4h6v3 M3 13h18',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M16 3.13a4 4 0 0 1 0 7.75',calendar:'M3 5h18v16H3z M3 10h18 M8 3v4 M16 3v4',receipt:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z M9 8h6 M9 12h6',gavel:'M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',folder:'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',wallet:'M3 7h18v12H3z M3 7l2-3h14l2 3 M16 13h2',pen:'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',link:'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7 M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7',plus:'M12 5v14 M5 12h14',search:'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16 M21 21l-4.3-4.3',trash:'M3 6h18 M8 6V4h8v2 M6 6l1 14h10l1-14',x:'M6 6l12 12 M18 6L6 18',chevron:'M15 18l-6-6 6-6',menu:'M3 6h18 M3 12h18 M3 18h18',upload:'M12 16V4 M7 9l5-5 5 5 M4 20h16',clip:'M21 12.5l-8.5 8.5a5 5 0 0 1-7-7L14 5.5a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 8',check:'M5 12l5 5L20 7',alert:'M12 9v4 M12 17h.01 M10.3 3.9L2 18a2 2 0 0 0 1.7 3h16.6A2 2 0 0 0 22 18L13.7 3.9a2 2 0 0 0-3.4 0z',building:'M4 21V5l8-2 8 2v16 M9 21v-4h6v4 M8 9h2 M14 9h2 M8 13h2 M14 13h2',map:'M9 3L3 5v16l6-2 6 2 6-2V3l-6 2z M9 3v16 M15 5v16',scale:'M12 3v18 M5 7h14 M5 7l-3 7a3 3 0 0 0 6 0z M19 7l-3 7a3 3 0 0 0 6 0z M8 21h8',clock:'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20 M12 6v6l4 2',edit:'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',inbox:'M22 12h-6l-2 3h-4l-2-3H2 M5.5 5h13l3.5 7v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7z'};
 const icon=(n,s)=>`<svg class="i" viewBox="0 0 24 24" ${s?`style="width:${s}px;height:${s}px"`:''}><path d="${ICONS[n]||''}"/></svg>`;
 const fmtSize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+/* ===== server API ===== */
+let ME=null;          // the logged-in user (MeOut), null when logged out
+let META={enums:{}};  // {enums:{EnumName:[{value,label}]}} from /api/meta
+const lbl=(name,value)=>META.enums[name]?.find(x=>x.value===value)?.label??value;
+const opts=name=>(META.enums[name]||[]).map(x=>[x.value,x.label]);
+async function loadMeta(){
+ try{const m=await api('GET','/api/meta');META=m?.enums?m:{enums:{}}}
+ catch(e){if(e.handled)throw e;META={enums:{}};console.warn('تعذّر تحميل /api/meta',e)}
+}
+/* handled=true means the login or change-password screen is already shown */
+class ApiError extends Error{constructor(status,detail){super(typeof detail==='string'?detail:'HTTP '+status);this.status=status;this.detail=detail;this.handled=false}}
+const ERR_DETAIL={'Invalid email or password':'البريد الإلكتروني أو كلمة المرور غير صحيحة','Current password is incorrect':'كلمة المرور الحالية غير صحيحة','New password must be different':'كلمة المرور الجديدة يجب أن تختلف عن الحالية','Not authenticated':'يجب تسجيل الدخول','Password change required':'يجب تغيير كلمة المرور','Admin only':'هذا الإجراء لمدير المكتب فقط'};
+const ERR_STATUS={0:'تعذّر الاتصال بالخادم',401:'يجب تسجيل الدخول',403:'غير مسموح',404:'غير موجود',409:'تعارض مع بيانات موجودة',413:'الملف أكبر من الحد المسموح',415:'نوع الملف غير مسموح',422:'البيانات المدخلة غير صحيحة',500:'حدث خطأ في الخادم'};
+function errorText(e){
+ const d=e?.detail;
+ if(typeof d==='string'&&d)return ERR_DETAIL[d]||d;
+ if(Array.isArray(d)&&d.length)return d.map(x=>x.msg).join('، ');
+ return ERR_STATUS[e?.status]||(e?.status>=500?ERR_STATUS[500]:'حدث خطأ غير متوقع');
+}
+function fail(e){if(e?.handled)return;console.error(e);toast(errorText(e))}
+function withQuery(path,query){
+ const q=new URLSearchParams();
+ for(const [k,v] of Object.entries(query||{}))if(v!==null&&v!==undefined&&v!=='')q.append(k,v);
+ const s=q.toString();return s?path+'?'+s:path;
+}
+async function send(method,path,{query,body,form}={}){
+ const o={method,credentials:'same-origin',headers:{}};
+ if(form)o.body=form;  // the browser sets the Content-Type of a FormData itself
+ else if(body!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
+ try{return await fetch(withQuery(path,query),o)}catch{throw new ApiError(0)}
+}
+async function readJson(res){if(res.status===204)return null;try{return await res.json()}catch{return null}}
+let _refreshing=null;  // one refresh shared by all calls that got 401 together
+function refreshLogin(){
+ if(!_refreshing)_refreshing=send('POST','/api/auth/refresh')
+  .then(async res=>{if(res.ok)ME=await readJson(res);return res.ok})
+  .finally(()=>{_refreshing=null});
+ return _refreshing;
+}
+async function api(method,path,options={}){
+ let res=await send(method,path,options);
+ if(res.status===401&&path!=='/api/auth/login'&&path!=='/api/auth/refresh'){
+  if(await refreshLogin())res=await send(method,path,options);
+  if(res.status===401){showLogin();const e=new ApiError(401,'Not authenticated');e.handled=true;throw e}
+ }
+ const data=await readJson(res);
+ if(res.ok)return data;
+ const e=new ApiError(res.status,data?.detail);
+ if(res.status===403&&e.detail==='Password change required'){e.handled=true;showChangePassword()}
+ throw e;
+}
 /* ===== ui state & routing ===== */
 const ui={tab:{},f:{cases:{q:'',status:'',stage:'',lawyer:''},clients:{q:''},sessions:{when:'upcoming'},invoices:{status:''},exec:{status:''},office:{q:'',kind:'',lawyer:'',status:'open'},expenses:{tab:'office'}},nav:false};
 const PAGES={},LIST={},ACT={},FORM={},CHG={},INP={},TABS_DEFAULT={case:'overview',exec:'procedures',office:'overview',client:'cases'};
-function route(){const h=(location.hash||'').replace(/^#/,'')||'dashboard';const [r,id]=h.split('-');return {r:PAGES[r]?r:'dashboard',id:id?Number(id):null}}
+function route(){const h=(location.hash||'').replace(/^#/,'')||'dashboard';const i=h.indexOf('-'),r=i<0?h:h.slice(0,i),id=i<0?'':h.slice(i+1);return {r:PAGES[r]?r:'dashboard',id:id||null}}  // id stays a string (UUIDs contain dashes)
 function go(h){if(location.hash==='#'+h)renderPage();else location.hash=h}
 let _lastKey='',pendingTab=null;
-function renderPage(){const {r,id}=route();const key=r+'-'+id;if(key!==_lastKey){ui.tab[r]=(pendingTab&&pendingTab.r===r)?pendingTab.v:(TABS_DEFAULT[r]||'');pendingTab=null;_lastKey=key}
- const y=window.scrollY;$('#page').innerHTML=PAGES[r](id);syncNav(r);if(window.__keepScroll!==false)window.scrollTo(0,y)}
+const CONNECTED=new Set();  // route names whose page uses the API; the others show demo data
+const demoNote=r=>CONNECTED.has(r)?'':'<div class="callout info demo-note">بيانات تجريبية — هذه الصفحة لم تُربط بالخادم بعد</div>';
+const errorCard=e=>card('',empty(`${esc(errorText(e))}<div><button class="btn" data-act="retryPage">إعادة المحاولة</button></div>`,'alert'));
+let _renderSeq=0;  // grows on every render, so a late answer for an old page is ignored
+/* a page function returns HTML, or a Promise of HTML (pages that call the API) */
+function renderPage(){
+ if(!ME||!$('#page'))return Promise.resolve();
+ const {r,id}=route();const key=r+'-'+id;
+ if(key!==_lastKey){ui.tab[r]=(pendingTab&&pendingTab.r===r)?pendingTab.v:(TABS_DEFAULT[r]||'');pendingTab=null;_lastKey=key}
+ const seq=++_renderSeq,y=window.scrollY,keep=window.__keepScroll!==false;
+ window.__renderError=null;
+ const write=html=>{if(seq!==_renderSeq)return;$('#page').innerHTML=html;if(keep)window.scrollTo(0,y)};
+ const show=html=>write(demoNote(r)+html);
+ const showError=e=>{if(seq!==_renderSeq||e?.handled)return;window.__renderError=e;console.error(e);write(errorCard(e))};
+ let out;
+ try{out=PAGES[r](id)}catch(e){syncNav(r);showError(e);return Promise.resolve()}
+ syncNav(r);
+ if(typeof out?.then!=='function'){show(out);return Promise.resolve()}
+ $('#page').innerHTML=card('',empty('جارٍ التحميل…','clock'));
+ return out.then(show).catch(showError);
+}
 /* ===== shared UI pieces ===== */
 const head=({crumbs=[],title,sub='',actions=''})=>`<div class="pagehead"><div>${crumbs.length?`<div class="crumbs">${crumbs.map(c=>c.go?`<a data-go="${c.go}">${esc(c.t)}</a>`:`<span>${esc(c.t)}</span>`).join(' <span class="faint">/</span> ')}</div>`:''}<h1>${title}</h1>${sub?`<div class="sub">${sub}</div>`:''}</div><div class="actions">${actions}</div></div>`;
 const card=(title,body,{actions='',pad=true}={})=>`<section class="card">${title?`<div class="ch"><h3>${title}</h3><div class="row gap-s">${actions}</div></div>`:''}${pad?`<div class="cb">${body}</div>`:body}</section>`;
@@ -54,7 +124,7 @@ function toast(m){const t=document.createElement('div');t.className='toast';t.te
 function preview(f){openDialog(`<h2>${esc(f.name)}</h2>${f.type?.startsWith('image/')?`<img src="${f.url}" alt="">`:'<div class="callout info">تم إرفاق الملف، ولا تتوفر معاينة لهذا النوع داخل الصفحة. في النظام الفعلي يمكن فتحه وتنزيله.</div>'}<div class="dfoot"><button class="btn" data-act="closeOverlay">إغلاق</button></div>`)}
 const mkFile=f=>{const o={id:nid(),name:f.name,size:f.size,type:f.type||'',url:URL.createObjectURL(f),date:today()};window.__files=window.__files||{};window.__files[o.id]=o;return o};
 const fileChip=(f,delAct,attrs)=>`<span class="chip">${f.type?.startsWith('image/')?`<img class="thumb" style="width:22px;height:22px" src="${f.url}" alt="">`:icon('clip',14)}<a data-act="viewFile" data-fid="${f.id}" ${attrs}>${esc(f.name)}</a><span class="faint">${fmtSize(f.size)}</span><button title="حذف" data-act="${delAct}" data-fid="${f.id}" ${attrs}>×</button></span>`;
-function refresh(){renderPage()}
+function refresh(){return renderPage()}
 function refreshList(){const {r}=route();const el=$('#list');if(el&&LIST[r])el.innerHTML=LIST[r]()}
 /* delegated events */
 document.addEventListener('click',e=>{
@@ -69,6 +139,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOverlay()});
 ACT.closeOverlay=closeOverlay;ACT.confirmYes=()=>{const f=window.__confirm;closeOverlay();f&&f()};
 ACT.tab=d=>{ui.tab[d.k]=d.v;refresh()};
 ACT.back=()=>history.back();
+ACT.retryPage=()=>refresh();
 ACT.viewFile=(d,el)=>{const f=window.__files?.[d.fid];if(f)preview(f)};
 const regFiles=a=>{window.__files=window.__files||{};a.forEach(f=>window.__files[f.id]=f)};
 const closeMenus=()=>$$('.menu-pop').forEach(m=>m.hidden=true);

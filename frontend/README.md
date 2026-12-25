@@ -4,8 +4,10 @@ Arabic (RTL) single-page frontend for a law-office management system.
 Plain HTML + CSS + vanilla JavaScript. **No framework, no build step, no dependencies.**
 
 ## Run
-Open `index.html` in a browser. (Or serve the folder: `python3 -m http.server`.)
-All data is demo data held in memory (`js/01-data.js`); nothing is saved on reload.
+The backend serves this folder from the same address as the API (so the login cookies work):
+`cd backend && .venv/bin/uvicorn app.main:app --reload`, then open http://127.0.0.1:8000 and log in.
+Opening `index.html` directly no longer works: every page needs the API and a logged-in user.
+Pages that are not connected yet still show demo data from `js/01-data.js`, with a notice at the top.
 
 ## Structure
 ```
@@ -38,10 +40,16 @@ js/07-main.js                         Boot
 2. Add `ACT`/`FORM` handlers.
 3. Add an entry to `NAV` in `03-shell.js`.
 
-## Connecting a real backend later
-Replace reads of `db.*` with API calls and the mutations inside `ACT`/`FORM` handlers with requests.
-Keep ids as the links between entities (case.clientId, session.caseId, ...).
-File uploads currently use `URL.createObjectURL` (memory only) and need real storage.
+## Talking to the API
+- `api(method, path, {query, body, form})` in `02-core.js` sends every request (cookies, JSON, uploads).
+  An expired login is renewed once automatically; if that fails the login screen is shown.
+- Errors become an `ApiError`; `fail(e)` shows its message, `errorText(e)` gives the Arabic text.
+- `ME` is the logged-in user (with `office_name`); `META` holds the Arabic labels of every fixed list
+  from `GET /api/meta` (`lbl(enum, value)`, `opts(enum)` for selects).
+- A page function may return HTML or a Promise of HTML; `renderPage()` shows a loading card and an error
+  card with a retry button. Add a page's route name to `CONNECTED` once it uses the API.
+- Ids are UUID strings: `route()` keeps everything after the first `-` as the id.
+- `tests/render_smoke.mjs` renders pages in Node against a running backend (see `tests/README.md`).
 
 ## Known limits of this build
-- No authentication, roles, or multi-office (tenant) separation yet.
+- Pages are being connected to the API one by one; the others still use demo data.

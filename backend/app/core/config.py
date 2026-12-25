@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = True
     office_timezone: str = "Asia/Hebron"
     storage_dir: Path = BACKEND_DIR / "storage"
+    frontend_dir: Path = BACKEND_DIR.parent / "frontend"
     max_upload_mb: int = 20
 
 

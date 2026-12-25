@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 
 from app.api.auth import revoke_user_sessions
 from app.api.common import matcher
-from app.core.security import AuthContext, hash_password, require_admin
+from app.core.security import AuthContext, hash_password, require_admin, require_password_changed
 from app.db.session import get_db
 from app.models.office import User
-from app.schemas.user import ResetPasswordIn, UserCreate, UserOut, UserUpdate
+from app.schemas.user import DirectoryUser, ResetPasswordIn, UserCreate, UserOut, UserUpdate
 from app.services.audit import audit_create, audit_update, snapshot
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -68,6 +68,17 @@ def create_user(body: UserCreate, auth: AuthContext = Depends(require_admin), db
     db.commit()
     db.refresh(user)
     return user
+
+
+# Must stay above /{user_id}, or "directory" would be read as a user id.
+@router.get("/directory", response_model=list[DirectoryUser])
+def user_directory(auth: AuthContext = Depends(require_password_changed), db: Session = Depends(get_db)):
+    query = select(User).where(
+        User.office_id == auth.office_id,
+        User.is_active.is_(True),
+        User.deleted_at.is_(None),
+    )
+    return db.scalars(query.order_by(User.name, User.id)).all()
 
 
 @router.get("/{user_id}", response_model=UserOut)
