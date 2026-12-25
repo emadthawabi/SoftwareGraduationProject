@@ -5,16 +5,17 @@ import subprocess
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
 import pytest
 import uvicorn
 
+from app.api.common import office_today
 from tests.conftest import PASSWORD
 
 SCRIPT = Path(__file__).resolve().parents[2] / "frontend" / "tests" / "render_smoke.mjs"
-ROUTES = ["#dashboard"]
 
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js is not installed")
 
@@ -69,5 +70,58 @@ def run_smoke(routes, email="admin@example.com"):
     assert result.returncode == 0, f"render smoke test failed:\n{result.stdout}\n{result.stderr}"
 
 
-def test_pages_render(seed):
-    run_smoke(ROUTES)
+def post(client, url, **body):
+    response = client.post(url, json=body)
+    assert response.status_code in (200, 201), f"{url}: {response.text}"
+    return response.json()
+
+
+def seed_data(client):
+    """Data for the pages to show. Later parts add to it."""
+    me = client.get("/api/auth/me").json()
+
+    def day(n):
+        return (office_today() + timedelta(days=n)).isoformat()
+
+    def when(n):
+        return (datetime.now(timezone.utc) + timedelta(days=n)).replace(microsecond=0).isoformat()
+
+    person = post(client, "/api/clients", type="individual", name="أحمد محمد الخالدي", phone="0599123456",
+                  email="ahmad@example.com")
+    company = post(client, "/api/clients", type="company", name="شركة البناء الحديث", national_id="562012345")
+    case = post(client, "/api/cases", title="نزاع ميراث – عائلة الخالدي", internal_no="C-1", client_id=person["id"],
+                lawyer_id=me["id"], agreed_fee="4000", case_type="personal_status", filed_on=day(-30))
+    stage = post(client, f"/api/cases/{case['id']}/stages", level="first_instance", court="nablus_first_instance",
+                 case_no="412/2026")
+    post(client, f"/api/stages/{stage['id']}/sessions", scheduled_at=when(2), notes="سماع الشهود")
+    post(client, f"/api/matters/{case['id']}/tasks", text="تحضير قائمة الشهود", due_on=day(-1), assignee_id=me["id"])
+    post(client, f"/api/matters/{case['id']}/required", text="سندات ملكية التركة", due_on=day(1))
+    invoice = post(client, "/api/invoices", matter_id=case["id"],
+                   lines=[{"description": "أتعاب", "kind": "fees", "amount": "1000"}])
+    post(client, f"/api/invoices/{invoice['id']}/issue")
+    post(client, "/api/receipts", client_id=person["id"], amount="400", allocations=[{"invoice_id": invoice["id"]}])
+    execution = post(client, "/api/execs", internal_no="E-1", exec_no="331/2026", client_id=person["id"],
+                     debtor_name="مصنع الريان للصناعات", value="5000")
+    post(client, f"/api/execs/{execution['id']}/payments", amount="1000")
+    office_file = post(client, "/api/office-files", title="تأسيس شركة البناء", internal_no="O-1", kind="company",
+                       client_id=company["id"], agreed_fee="1500", company={"registration_no": "562012345"})
+    files = {"file": ("وكالة.pdf", b"%PDF-1.4 smoke", "application/pdf")}
+    response = client.post(f"/api/clients/{person['id']}/attachments", files=files)
+    assert response.status_code == 201, response.text
+    return {"me": me, "person": person, "company": company, "case": case, "stage": stage, "invoice": invoice,
+            "exec": execution, "office": office_file}
+
+
+def routes(ids):
+    """The connected pages. Later parts add to this list."""
+    person, company = ids["person"]["id"], ids["company"]["id"]
+    return ["#dashboard", "#clients", f"#client-{person}", f"#client-{person}@invoices", f"#client-{person}@exec",
+            f"#client-{person}@office", f"#client-{person}@files", f"#client-{company}"]
+
+
+def test_pages_render(admin_client):
+    run_smoke(routes(seed_data(admin_client)))
+
+
+def test_unknown_client_page(admin_client):
+    run_smoke(["#client-00000000-0000-0000-0000-000000000000"])

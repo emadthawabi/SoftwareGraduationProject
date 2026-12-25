@@ -43,6 +43,14 @@ class DashboardCards(OutModel):
     exec_not_handed_over: Decimal
 
 
+class NavCounts(OutModel):
+    open_cases: int
+    sessions_next_7_days: int
+    open_execs: int
+    open_office_files: int
+    clients: int
+
+
 class DashboardMoney(OutModel):
     invoiced: Decimal
     collected: Decimal

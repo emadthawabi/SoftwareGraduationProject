@@ -91,6 +91,7 @@ def list_cases(
     case_type: CaseType | None = None,
     archived: bool = False,
     lawyer_id: uuid.UUID | None = None,
+    client_id: uuid.UUID | None = None,
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
@@ -111,6 +112,10 @@ def list_cases(
         query = query.where(select(MatterLawyer.id).where(
             MatterLawyer.matter_id == Matter.id, MatterLawyer.user_id == lawyer_id,
             MatterLawyer.deleted_at.is_(None)).exists())
+    if client_id is not None:
+        query = query.where(select(MatterClient.id).where(
+            MatterClient.matter_id == Matter.id, MatterClient.client_id == client_id,
+            MatterClient.deleted_at.is_(None)).exists())
     if status_filter is not None:
         query = query.where(Matter.status == status_filter)
     if case_type is not None:

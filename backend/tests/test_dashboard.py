@@ -119,3 +119,34 @@ def test_dashboard_is_per_office(lawyer_client, other_client):
     board = other_client.get("/api/dashboard").json()
     assert board["cards"]["open_cases"] == 0 and board["cards"]["overdue_tasks"] == 0
     assert board["attention"] == [] and board["latest_cases"] == [] and board["upcoming_sessions"] == []
+
+
+def test_nav_counts_need_login(anon):
+    assert anon.get("/api/nav-counts").status_code == 401
+
+
+def test_nav_counts(lawyer_client):
+    create_person(lawyer_client)
+    create_person(lawyer_client, name="عميل ثان")
+    case = create_case(lawyer_client)
+    create_case(lawyer_client, internal_no="Q-2", status="closed")
+    archived = create_case(lawyer_client, internal_no="Q-3")
+    lawyer_client.post(f"/api/cases/{archived['id']}/archive")
+    stage = add_stage(lawyer_client, case["id"])
+    add_session(lawyer_client, stage["id"], scheduled_at=at(2))
+    add_session(lawyer_client, stage["id"], scheduled_at=at(10))
+    create_exec(lawyer_client, internal_no="T-1")
+    create_exec(lawyer_client, internal_no="T-2", status="closed")
+    create_office_file(lawyer_client)
+    create_office_file(lawyer_client, internal_no="M-2", status="closed")
+
+    assert lawyer_client.get("/api/nav-counts").json() == {
+        "open_cases": 1, "sessions_next_7_days": 1, "open_execs": 1, "open_office_files": 1, "clients": 2}
+
+
+def test_nav_counts_per_office(lawyer_client, other_client):
+    create_person(lawyer_client)
+    create_case(lawyer_client)
+    create_exec(lawyer_client, internal_no="T-1")
+    create_office_file(lawyer_client)
+    assert set(other_client.get("/api/nav-counts").json().values()) == {0}

@@ -30,8 +30,8 @@ ACT.openPassword=()=>{closeMenus();openDrawer('تغيير كلمة المرور'
 ACT.logout=async()=>{try{await api('POST','/api/auth/logout')}catch(e){return fail(e)}showLogin()};
 const NAV=[
  {g:'',items:[['dashboard','لوحة التحكم','home']]},
- {g:'العمل القانوني',items:[['cases','القضايا','briefcase',()=>db.cases.filter(c=>c.status==='ongoing').length],['sessions','الجلسات','calendar',()=>db.sessions.filter(s=>{const n=daysTo(s.date);return n>=0&&n<=7}).length],['exec','القضايا التنفيذية','gavel',()=>db.exec.filter(x=>x.status==='ongoing').length],['office','ملفات المكتب','folder',()=>db.office.filter(x=>x.status==='open').length]]},
- {g:'العملاء والمالية',items:[['clients','العملاء','users',()=>db.clients.length],['invoices','الفواتير','receipt'],['expenses','المصاريف','wallet']]}];
+ {g:'العمل القانوني',items:[['cases','القضايا','briefcase','open_cases'],['sessions','الجلسات','calendar','sessions_next_7_days'],['exec','القضايا التنفيذية','gavel','open_execs'],['office','ملفات المكتب','folder','open_office_files']]},
+ {g:'العملاء والمالية',items:[['clients','العملاء','users','clients'],['invoices','الفواتير','receipt'],['expenses','المصاريف','wallet']]}];
 const NAVMAP={case:'cases',client:'clients'};
 function buildShell(){
  SCREEN='';
@@ -44,17 +44,30 @@ function buildShell(){
  ${[['newCase','قضية','briefcase'],['newSession','جلسة','calendar'],['newClient','عميل','users'],['newInvoice','فاتورة','receipt'],['newExec','ملف تنفيذي','gavel'],['newOffice','ملف مكتب','folder'],['newExpense','مصروف','wallet']].map(([a,l,i])=>`<button data-act="${a}">${icon(i,16)} ${l}</button>`).join('')}</div></div></header>
  <main id="page"></main></div>`;
 }
-function syncNav(r){const cur=NAVMAP[r]||r;$('#nav').innerHTML=NAV.map(g=>`${g.g?`<div class="navgroup">${g.g}</div>`:''}${g.items.map(([k,l,i,c])=>`<button class="navitem ${k===cur?'active':''}" data-go="${k}">${icon(i)}<span>${l}</span>${c?`<span class="count">${c()}</span>`:''}</button>`).join('')}`).join('');$('#sidebar').classList.remove('open');document.title=l_title(cur)+' · المكتب القانوني'}
+let NAV_COUNTS={};
+const loadCounts=()=>api('GET','/api/nav-counts').then(c=>(NAV_COUNTS=c||{})).catch(e=>{if(!e?.handled)console.warn('nav counts',e);return NAV_COUNTS});
+function drawNav(r){
+ if(!$('#nav'))return;  // the login screen replaced the app
+ const cur=NAVMAP[r]||r;
+ $('#nav').innerHTML=NAV.map(g=>`${g.g?`<div class="navgroup">${g.g}</div>`:''}${g.items.map(([k,l,i,c])=>`<button class="navitem ${k===cur?'active':''}" data-go="${k}">${icon(i)}<span>${l}</span>${c&&NAV_COUNTS[c]!=null?`<span class="count">${NAV_COUNTS[c]}</span>`:''}</button>`).join('')}`).join('');
+ $('#sidebar').classList.remove('open');document.title=l_title(cur)+' · المكتب القانوني'}
+function syncNav(r){drawNav(r);loadCounts().then(()=>{if(route().r===r)drawNav(r)})}
 const l_title=k=>NAV.flatMap(g=>g.items).find(i=>i[0]===k)?.[1]||'';
 ACT.toggleNav=()=>$('#sidebar').classList.toggle('open');
 const toggleMenu=id=>{const m=$(id),open=m.hidden;closeMenus();m.hidden=!open};
 ACT.toggleNew=()=>toggleMenu('#newmenu');
 ACT.toggleUser=()=>toggleMenu('#usermenu');
-INP.gsearch=(d,el)=>{const q=el.value.trim().toLowerCase(),box=$('#gresults');if(!q){box.hidden=true;return}
- const m=(...a)=>a.some(x=>String(x??'').toLowerCase().includes(q));const res=[];
- db.cases.filter(c=>m(c.title,c.courtNo,c.officeNo,c.opponent,c.stageNo,clientName(c.clientId))).forEach(c=>res.push(['قضية',c.title,`${c.courtNo} · ${clientName(c.clientId)}`,'case-'+c.id]));
- db.clients.filter(c=>m(c.name,c.phone,c.email)).forEach(c=>res.push(['عميل',c.name,c.phone,'client-'+c.id]));
- db.exec.filter(x=>m(x.execNo,x.debtor,clientName(x.clientId))).forEach(x=>res.push(['تنفيذ',x.execNo,`${clientName(x.clientId)} ضد ${x.debtor}`,'exec-'+x.id]));
- db.office.filter(x=>m(x.title,x.ref,clientName(x.clientId))).forEach(x=>res.push([OFFICE_KINDS[x.kind],x.title,clientName(x.clientId),'office-'+x.id]));
- box.innerHTML=res.slice(0,10).map(r=>`<div class="ritem" data-go="${r[3]}"><span class="rtype">${r[0]}</span><div><div class="bold">${esc(r[1])}</div><div class="small muted">${esc(r[2])}</div></div></div>`).join('')||'<div class="empty">لا توجد نتائج</div>';box.hidden=false};
+const SEARCH_GO={case:r=>'case-'+r.id,client:r=>'client-'+r.id,enforcement:r=>'exec-'+r.id,office:r=>'office-'+r.id,
+ invoice:r=>PAGES.invoice?'invoice-'+r.id:'invoices'};
+const searchItem=r=>`<div class="ritem" data-go="${SEARCH_GO[r.type](r)}"><span class="rtype">${esc(r.type==='office'&&r.kind?lbl('OfficeFileKind',r.kind):lbl('SearchType',r.type))}</span><div><div class="bold">${esc(r.title)}${r.archived?' '+badge('مؤرشف','neutral'):''}</div><div class="small muted">${esc(r.subtitle||'')}</div></div></div>`;
+let _gsSeq=0;
+async function gsearchNow(q){
+ if($('#gs').value.trim()!==q)return;  // the text changed while we waited
+ const seq=++_gsSeq,box=$('#gresults');let rows;
+ try{rows=await api('GET','/api/search',{query:{q,per_type:5}})}catch(e){if(seq===_gsSeq)fail(e);return}
+ if(seq!==_gsSeq)return;
+ box.innerHTML=rows.map(searchItem).join('')||'<div class="empty">لا توجد نتائج</div>';
+ box.hidden=false}
+const gsearchSoon=debounce(gsearchNow,250);
+INP.gsearch=(d,el)=>{const q=el.value.trim();if(q.length<2){_gsSeq++;$('#gresults').hidden=true;return}gsearchSoon(q)};
 document.addEventListener('click',e=>{if(e.target.closest('#gresults [data-go]'))$('#gs').value=''});
