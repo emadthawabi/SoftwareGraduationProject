@@ -97,7 +97,7 @@ async function api(method,path,options={}){
  throw e;
 }
 /* ===== ui state & routing ===== */
-const ui={tab:{},f:{cases:{q:'',status:'',stage:'',lawyer:''},clients:{q:''},sessions:{when:'upcoming'},invoices:{status:''},exec:{status:''},office:{q:'',kind:'',lawyer:'',status:'open'},expenses:{tab:'office'}},nav:false};
+const ui={tab:{},f:{cases:{q:'',status:'',stage:'',lawyer:'',type:''},clients:{q:''},sessions:{when:'upcoming',status:''},invoices:{status:''},exec:{status:''},office:{q:'',kind:'',lawyer:'',status:'open'},expenses:{tab:'office'}},nav:false};
 const PAGES={},LIST={},ACT={},FORM={},CHG={},INP={},TABS_DEFAULT={case:'overview',exec:'procedures',office:'overview',client:'cases'};
 function route(){const h=(location.hash||'').replace(/^#/,'')||'dashboard';const i=h.indexOf('-'),r=i<0?h:h.slice(0,i),id=i<0?'':h.slice(i+1);return {r:PAGES[r]?r:'dashboard',id:id||null}}  // id stays a string (UUIDs contain dashes)
 function go(h){if(location.hash==='#'+h)renderPage();else location.hash=h}
@@ -137,15 +137,18 @@ const progress=p=>`<div class="progress"><i style="width:${Math.max(0,Math.min(1
 const dl=items=>`<dl class="dl">${items.map(([l,v,full])=>`<div class="${full?'full':''}"><dt>${l}</dt><dd>${v===''||v==null?'<span class="faint">—</span>':v}</dd></div>`).join('')}</dl>`;
 /* form fields */
 function fld(f,v={}){const val=v[f.k]??f.def??'';let ctl;const req=f.req?'required':'';
- if(f.type==='select'){const o=typeof f.opts==='function'?f.opts():f.opts;ctl=`<select name="${f.k}" ${req}>${o.map(([a,b])=>`<option value="${esc(a)}" ${String(a)===String(val)?'selected':''}>${esc(b)}</option>`).join('')}</select>`}
+ if(f.type==='select'){let o=typeof f.opts==='function'?f.opts():f.opts;
+  // keep a saved value that is no longer offered (e.g. a deactivated lawyer), so saving does not clear it
+  if(val!==''&&val!=null&&!o.some(([a])=>String(a)===String(val)))o=[...o,[val,'(غير متاح حالياً)']];
+  ctl=`<select name="${f.k}" ${req} ${f.chg?`data-change="${f.chg}"`:''}>${o.map(([a,b])=>`<option value="${esc(a)}" ${String(a)===String(val)?'selected':''}>${esc(b)}</option>`).join('')}</select>`}
  else if(f.type==='textarea')ctl=`<textarea name="${f.k}" placeholder="${esc(f.ph||'')}">${esc(val)}</textarea>`;
- else ctl=`<input name="${f.k}" type="${f.type||'text'}" value="${esc(val)}" placeholder="${esc(f.ph||'')}" ${req} ${f.type==='number'?'min="0" step="any"':''}>`;
+ else ctl=`<input name="${f.k}" type="${f.type||'text'}" ${f.type==='file'?'':`value="${esc(val)}"`} ${f.accept?`accept="${esc(f.accept)}"`:''} placeholder="${esc(f.ph||'')}" ${req} ${f.type==='number'?'min="0" step="any"':''}>`;
  return `<label class="fld ${f.full?'full':''} ${f.wide?'wide':''}"><span>${f.l}${f.req?' *':''}</span>${ctl}</label>`}
 const inl=(form,fields,attrs='',btn='إضافة')=>`<form class="inline-form" data-form="${form}" ${attrs}>${fields.map(f=>fld(f)).join('')}<button class="btn primary">${icon('plus',16)} ${btn}</button></form>`;
 /* overlay: drawer / dialog / toast */
 function openDrawer(title,form,fields,vals,attrs=''){$('#overlay').innerHTML=`<div class="scrim" data-act="closeOverlay"></div><aside class="drawer"><div class="dh"><h2>${esc(title)}</h2><button class="btn ghost icon" data-act="closeOverlay">${icon('x')}</button></div><form data-form="${form}" ${attrs}><div class="dbody"><div class="form-grid">${fields.map(f=>fld(f,vals)).join('')}</div></div><div class="dfoot"><button class="btn primary">حفظ</button><button type="button" class="btn" data-act="closeOverlay">إلغاء</button></div></form></aside>`;$('#overlay').classList.add('show');setTimeout(()=>$('#overlay input:not([type=hidden]),#overlay select')?.focus(),50)}
 function openDialog(html){$('#overlay').innerHTML=`<div class="scrim" data-act="closeOverlay"></div><div class="dialog">${html}</div>`;$('#overlay').classList.add('show')}
-function confirmDlg(msg,fn){window.__confirm=fn;openDialog(`<h2>تأكيد الحذف</h2><p class="muted">${esc(msg)}</p><div class="dfoot"><button class="btn danger" data-act="confirmYes">حذف</button><button class="btn" data-act="closeOverlay">إلغاء</button></div>`)}
+function confirmDlg(msg,fn,{title='تأكيد الحذف',btn='حذف',cls='danger'}={}){window.__confirm=fn;openDialog(`<h2>${esc(title)}</h2><p class="muted">${esc(msg)}</p><div class="dfoot"><button class="btn ${cls}" data-act="confirmYes">${esc(btn)}</button><button class="btn" data-act="closeOverlay">إلغاء</button></div>`)}
 function closeOverlay(){$('#overlay').classList.remove('show');$('#overlay').innerHTML=''}
 function toast(m){const t=document.createElement('div');t.className='toast';t.textContent=m;$('#toasts').appendChild(t);setTimeout(()=>t.remove(),2600)}
 function preview(f){openDialog(`<h2>${esc(f.name)}</h2>${f.type?.startsWith('image/')?`<img src="${f.url}" alt="">`:'<div class="callout info">تم إرفاق الملف، ولا تتوفر معاينة لهذا النوع داخل الصفحة. في النظام الفعلي يمكن فتحه وتنزيله.</div>'}<div class="dfoot"><button class="btn" data-act="closeOverlay">إغلاق</button></div>`)}
@@ -174,6 +177,13 @@ const clientOpts=blank=>(blank?[['',typeof blank==='string'?blank:'—']]:[]).co
 const loadLists=kind=>cached('list:'+kind,()=>api('GET','/api/lists',{query:{kind}}));
 const listOpts=kind=>[['','— بدون تصنيف —']].concat((CACHE['list:'+kind]||[]).map(x=>[x.id,x.name]));
 const optsBlank=(name,blank='—')=>[['',blank]].concat(opts(name));
+const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>k in o).map(k=>[k,o[k]]));
+/* active users (lawyers and admins) for selects */
+const loadDirectory=()=>cached('directory',()=>api('GET','/api/users/directory'));
+const userOpts=(blank='—')=>[['',blank]].concat((CACHE.directory||[]).map(u=>[u.id,u.name]));
+const userName=id=>id?((CACHE.directory||[]).find(u=>u.id===id)?.name||'—'):'—';
+const loadCaseOpts=()=>cached('cases',()=>api('GET','/api/cases',{query:{limit:200}}));
+const caseOpts=blank=>(blank?[['',typeof blank==='string'?blank:'—']]:[]).concat((CACHE.cases||[]).map(c=>[c.id,`${c.title} (${c.internal_no})`]));
 /* status badges and file routes */
 const STATUS_CLS={open:'info',on_hold:'warn',closed:'neutral'},PAY_CLS={paid:'ok',partial:'warn',unpaid:'bad'};
 const statusBadge=s=>badge(lbl('MatterStatus',s),STATUS_CLS[s]||'');

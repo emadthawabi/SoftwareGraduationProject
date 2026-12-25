@@ -72,5 +72,6 @@ class CaseOut(OutModel):
     next_session: SessionSummary | None = None
     principal_client: PersonRef | None = None
     principal_lawyer: PersonRef | None = None
+    opponents: list[PersonRef] = []
     created_at: datetime
     updated_at: datetime

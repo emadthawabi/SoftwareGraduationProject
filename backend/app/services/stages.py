@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.case import CourtSession, SessionStatus, Stage, StageStatus
+from app.models.case import CaseOpponent, CourtSession, SessionStatus, Stage, StageStatus
 
 
 def current_stages(db: Session, office_id: uuid.UUID, case_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Stage]:
@@ -55,4 +55,19 @@ def next_sessions(db: Session, office_id: uuid.UUID,
             "stage_id": stage.id,
             "court": stage.court,
         })
+    return result
+
+
+def opponent_names(db: Session, office_id: uuid.UUID, case_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, list[dict]]:
+    ids = list(case_ids)
+    result: dict[uuid.UUID, list[dict]] = {i: [] for i in ids}
+    if not ids:
+        return result
+    rows = db.execute(
+        select(CaseOpponent.case_id, CaseOpponent.id, CaseOpponent.name)
+        .where(CaseOpponent.office_id == office_id, CaseOpponent.case_id.in_(ids), CaseOpponent.deleted_at.is_(None))
+        .order_by(CaseOpponent.created_at, CaseOpponent.id)
+    ).all()
+    for case_id, opponent_id, name in rows:
+        result[case_id].append({"id": opponent_id, "name": name})
     return result

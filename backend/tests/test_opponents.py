@@ -90,3 +90,17 @@ def test_archived_case_keeps_opponents_usable(lawyer_client):
     lawyer_client.post(f"/api/cases/{case['id']}/archive")
     add(lawyer_client, case["id"])
     assert len(lawyer_client.get(f"/api/cases/{case['id']}/opponents").json()) == 1
+
+
+def test_opponents_on_case(lawyer_client):
+    case = create_case(lawyer_client)
+    empty_case = create_case(lawyer_client, internal_no="2026/002")
+    first = add(lawyer_client, case["id"], name="A")
+    second = add(lawyer_client, case["id"], name="B")
+    assert lawyer_client.delete(f"/api/opponents/{second['id']}").status_code == 204
+
+    expected = [{"id": first["id"], "name": "A"}]
+    assert lawyer_client.get(f"/api/cases/{case['id']}").json()["opponents"] == expected
+    listed = {c["id"]: c["opponents"] for c in lawyer_client.get("/api/cases").json()}
+    assert listed == {case["id"]: expected, empty_case["id"]: []}
+    assert lawyer_client.get(f"/api/cases/{empty_case['id']}").json()["opponents"] == []
