@@ -64,6 +64,14 @@ def seed_lists() -> int:
     return 0
 
 
+def seed_demo(email: str | None) -> int:
+    # Imported here: it loads the whole web app, which the other commands do not need.
+    from app.demo_seed import seed_demo as run
+
+    print(run(email))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -72,11 +80,15 @@ def main() -> int:
     admin.add_argument("--name", required=True)
     admin.add_argument("--email", required=True)
     commands.add_parser("seed-lists", help="Add the default expense categories to every office that lacks them")
+    demo = commands.add_parser("seed-demo", help="Fill one office with Arabic sample data for demos")
+    demo.add_argument("--email", help="Admin of the office to fill (needed when there are several offices)")
     args = parser.parse_args()
     if args.command == "create-admin":
         return create_admin(args.office_name, args.name, args.email)
     if args.command == "seed-lists":
         return seed_lists()
+    if args.command == "seed-demo":
+        return seed_demo(args.email)
     return 1
 
 
