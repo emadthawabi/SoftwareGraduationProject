@@ -18,6 +18,8 @@ const { values: args } = parseArgs({ options: {
 const routes = args['routes-file']
   ? JSON.parse(fs.readFileSync(args['routes-file'], 'utf8'))
   : (args.routes || '#dashboard').split(',').map(r => r.trim()).filter(Boolean);
+// a route is "#hash" or {route, expect, absent, nav_expect, nav_absent}: texts the page / sidebar must (not) show
+const items = routes.map(r => typeof r === 'string' ? { route: r } : r);
 if (!args.base || !args.email || !args.password) {
   console.error('usage: render_smoke.mjs --base URL --email E --password P [--routes a,b | --routes-file f.json]');
   process.exit(2);
@@ -57,6 +59,8 @@ async function pageFetch(input, init = {}) {
     const response = await fetch(url, { ...init, headers });
     response.headers.getSetCookie().forEach(storeCookie);
     if (response.status >= 500) errors.push(`server error ${response.status} from ${url.pathname}`);
+    // no page may call an endpoint its user is not allowed to use
+    if (response.status === 403) errors.push(`forbidden ${response.status} from ${url.pathname}`);
     return response;
   } finally {
     pending--;
@@ -182,6 +186,16 @@ function loadScripts() {
   }
 }
 
+// every data-act / form / change / input in the HTML needs a function that handles it
+const HANDLERS = { act: 'ACT', form: 'FORM', change: 'CHG', input: 'INP' };
+function missingHandlers(html) {
+  const missing = new Set();
+  for (const [, kind, name] of html.matchAll(/\bdata-(act|form|change|input)="([^"]*)"/g)) {
+    if (typeof vm.runInContext(HANDLERS[kind], context)[name] !== 'function') missing.add(`data-${kind}="${name}"`);
+  }
+  return [...missing];
+}
+
 async function boot() {
   await login();
   loadScripts();
@@ -191,7 +205,10 @@ async function boot() {
   await settle();
   if (document.querySelector('#app').innerHTML.includes('data-form="login"')) {
     errors.push('the login form is still shown after boot');
+    return;
   }
+  // the shell holds the "new" menu and the search box
+  missingHandlers(document.querySelector('#app').innerHTML).forEach(x => errors.push('shell: no handler for ' + x));
 }
 
 // What a user can read: the text between tags, plus input values, placeholders and tooltips.
@@ -200,12 +217,18 @@ function visibleText(html) {
   return [html.replace(/<[^>]*>/g, ' '), ...attributes].join(' ');
 }
 
-function problemsIn(html) {
+function problemsIn(html, item) {
   const renderError = vm.runInContext('window.__renderError', context);
   const problems = [...errors];
   if (renderError) problems.push('render error: ' + describe(renderError));
   if (!html.trim()) problems.push('#page is empty');
   const text = visibleText(html);
+  const nav = visibleText(document.querySelector('#nav').innerHTML);
+  for (const x of item.expect || []) if (!text.includes(x)) problems.push(`missing text "${x}"`);
+  for (const x of item.absent || []) if (text.includes(x)) problems.push(`unexpected text "${x}"`);
+  for (const x of item.nav_expect || []) if (!nav.includes(x)) problems.push(`missing in sidebar "${x}"`);
+  for (const x of item.nav_absent || []) if (nav.includes(x)) problems.push(`unexpected in sidebar "${x}"`);
+  missingHandlers(html).forEach(x => problems.push('no handler for ' + x));
   for (const word of BAD_WORDS) {
     const found = text.match(word);
     if (found) {
@@ -216,7 +239,8 @@ function problemsIn(html) {
   return problems;
 }
 
-async function renderRoute(route) {
+async function renderRoute(item) {
+  const { route } = item;
   errors = [];
   const page = document.querySelector('#page');
   page.innerHTML = '';
@@ -236,7 +260,7 @@ async function renderRoute(route) {
   } catch (e) {
     errors.push(describe(e));
   }
-  return { problems: problemsIn(page.innerHTML), size: Buffer.byteLength(page.innerHTML) };
+  return { problems: problemsIn(page.innerHTML, item), size: Buffer.byteLength(page.innerHTML) };
 }
 
 async function main() {
@@ -253,13 +277,14 @@ async function main() {
   if (errors.length) {
     fail('boot', errors);   // no point rendering routes if the app did not start
   } else {
-    for (const route of routes) {
-      const { problems, size } = await renderRoute(route);
+    for (const item of items) {
+      const { route } = item;
+      const { problems, size } = await renderRoute(item);
       if (problems.length) fail(route, problems);
       else console.log(`OK  ${route}  ${(size / 1024).toFixed(1)} kB`);
     }
   }
-  console.log(JSON.stringify({ routes: routes.length, failed }));
+  console.log(JSON.stringify({ routes: items.length, failed }));
   // Exit explicitly (the page may have timers running), after the output is flushed.
   process.stdout.write('', () => process.exit(failed.length ? 1 : 0));
 }

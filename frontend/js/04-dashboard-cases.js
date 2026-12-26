@@ -1,8 +1,6 @@
 'use strict';
 /* ===== schemas ===== */
 const SCH={};  // drawer form schemas, filled below and by the other pages
-const numKeys=['clientId','caseId','fee','feePaid','courtFees','amount','paid','value'];
-const castForm=v=>{const o={...v};numKeys.forEach(k=>{if(k in o)o[k]=o[k]===''?(k==='caseId'?null:0):Number(o[k])});return o};
 /* ===== shared by the file pages (cases, enforcement files, office files) ===== */
 /* one entry per kind of sub-item: where to add, where to change one, and its edit drawer */
 const ITEM={
@@ -66,7 +64,7 @@ const installmentsCard=(matterId,rows)=>card('أقساط الأتعاب',table(I
  inl('itemAdd',[{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'due_on',l:'تاريخ الاستحقاق',type:'date'}],itemAttrs('installments',matterId),'إضافة قسط'),{pad:false});
 const INVOICE_COLS=[{h:'التاريخ',f:i=>dt(i.issued_on)},{h:'الرقم',f:i=>`<bdi class="num">${esc(i.number)}</bdi>`},
  {h:'القيمة',f:i=>money(i.total)},{h:'المسدَّد',f:i=>money(i.paid)},{h:'المتبقي',f:i=>money(i.remaining)},{h:'الحالة',f:i=>invoiceBadge(i)}];
-const invoiceTable=rows=>table(INVOICE_COLS,rows,{go:PAGES.invoice?i=>'invoice-'+i.id:undefined,emptyText:'لا توجد فواتير'});
+const invoiceTable=rows=>table(INVOICE_COLS,rows,{go:i=>'invoice-'+i.id,emptyText:'لا توجد فواتير'});
 /* clients and lawyers linked to a file */
 const clientLinkRow=(matterId,x)=>`<div class="row"><div class="grow"><a data-go="client-${x.client_id}">${esc(x.client_name)}</a></div>${x.is_principal?badge('رئيسي','info'):`<button class="btn ghost sm" data-act="principalClient" data-id="${matterId}" data-client="${x.client_id}">جعله الرئيسي</button>`}<button class="btn ghost icon" title="إزالة" data-act="removeMatterClient" data-id="${matterId}" data-client="${x.client_id}">${icon('trash',16)}</button></div>`;
 const lawyerLinkRow=(matterId,x)=>`<div class="row"><div class="grow">${esc(x.user_name)}</div>${badge(lbl('LawyerRole',x.role),x.role==='principal'?'info':'')}<button class="btn ghost sm" data-act="lawyerRole" data-id="${matterId}" data-user="${x.user_id}" data-role="${x.role}">تبديل الدور</button><button class="btn ghost icon" title="إزالة" data-act="removeMatterLawyer" data-id="${matterId}" data-user="${x.user_id}">${icon('trash',16)}</button></div>`;
@@ -93,9 +91,9 @@ const auditVal=x=>x===null||x===undefined||x===''?'—':(typeof x==='object'?JSO
 function auditChanges(r){const b=r.before||{},a=r.after||{};
  const keys=[...new Set([...Object.keys(b),...Object.keys(a)])].filter(k=>!AUDIT_SKIP.has(k)&&JSON.stringify(b[k])!==JSON.stringify(a[k]));
  if(!keys.length)return '<span class="faint">—</span>';
- const line=k=>`<div class="small"><bdi>${esc(k)}</bdi>: ${r.action==='update'?`<span class="muted">${esc(auditVal(b[k]))}</span> ← `:''}${esc(auditVal(a[k]))}</div>`;
+ const line=k=>`<div class="small"><bdi>${esc(k)}</bdi>: ${r.action==='update'?`<span class="muted">${esc(auditVal(b[k]))}</span> ← `:''}${esc(auditVal(r.action==='delete'?b[k]:a[k]))}</div>`;  // a deleted row has only "before"
  return keys.slice(0,6).map(line).join('')+(keys.length>6?`<div class="small faint">و${keys.length-6} حقول أخرى</div>`:'')}
-const auditTable=rows=>table([{h:'الوقت',f:r=>dtTime(r.at)},{h:'المستخدم',f:r=>esc(r.user_name||'—')},{h:'العملية',f:r=>badge(lbl('AuditAction',r.action))},{h:'السجل',f:r=>esc(r.table_label||r.table_name)},{h:'التفاصيل',f:auditChanges}],rows,{emptyText:'لا توجد عمليات مسجلة'});
+const auditTable=(rows,extraCols=[])=>table([{h:'الوقت',f:r=>dtTime(r.at)},{h:'المستخدم',f:r=>esc(r.user_name||'—')},{h:'العملية',f:r=>badge(lbl('AuditAction',r.action))},{h:'السجل',f:r=>esc(r.table_label||r.table_name)},{h:'التفاصيل',f:auditChanges},...extraCols],rows,{emptyText:'لا توجد عمليات مسجلة'});
 const historyCard=rows=>card('سجل التعديلات',auditTable(rows),{pad:false})+'<p class="small muted" style="margin-top:8px">آخر 100 عملية على هذا الملف وكل ما يتبعه.</p>';
 /* ===== dashboard ===== */
 /* how each kind of "needs attention" item looks, and the tab it opens per file type */
@@ -119,7 +117,6 @@ PAGES.dashboard=async()=>{
  ${card('أحدث القضايا',latestCases(b.latest_cases),{actions:'<a data-go="cases" class="small">عرض الكل</a>',pad:false})}</div>
  <div class="stack">${card('الجلسات القادمة',upcomingSessions(b.upcoming_sessions),{actions:'<a data-go="sessions" class="small">الجلسات</a>'})}
  ${card('ملخص مالي',dl([['إجمالي الفواتير',money(m.invoiced)],['المحصّل',money(m.collected)],['المصاريف هذا الشهر',money(m.expenses_this_month)],['أتعاب ملفات المكتب غير المحصّلة',money(m.office_fees_uncollected)]]))}</div></div>`};
-CONNECTED.add('dashboard');
 /* ===== cases list ===== */
 Object.assign(ERR_DETAIL,{'Internal number already used':'رقم الملف في المكتب مستخدم من قبل','Case not found':'القضية غير موجودة',
  'Client already linked to this file':'الموكل مرتبط بهذا الملف من قبل','Lawyer already linked to this file':'المحامي مرتبط بهذا الملف من قبل',
@@ -156,7 +153,6 @@ const caseToolbar=()=>`<div class="toolbar"><input type="search" placeholder="ا
 PAGES.cases=async()=>{await Promise.all([loadDirectory(),loadCounts()]);const list=await LIST.cases();
  return head({title:'القضايا',sub:`${NAV_COUNTS.open_cases??0} قضية جارية`,actions:`<button class="btn primary" data-act="newCase">${icon('plus',16)} قضية جديدة</button>`})+
  `<section class="card">${caseToolbar()}<div id="list">${list}</div></section>`};
-CONNECTED.add('cases');
 INP.filter=(d,el)=>{ui.f[d.p][d.key]=el.value;refreshListSoon()};CHG.filter=(d,el)=>{ui.f[d.p][d.key]=el.value;refreshList()};
 /* ===== new / edit / archive / delete case ===== */
 /* field names are the API's; opponent_name, level, court and case_no are only used when creating */
@@ -178,10 +174,10 @@ ACT.newCase=async()=>{
 ACT.editCase=d=>openDrawer('تعديل القضية','saveCase',SCH.caseEdit,ROWS.get(d.id),`data-id="${d.id}"`);
 const CASE_CREATE_KEYS=['title','internal_no','status','agreed_fee','notes','case_type','filed_on','claim_value','estimated_fees','fees_payer','client_id','lawyer_id'];
 /* the first stage and the opponent are separate records; a failure there keeps the case */
-async function addFirstStage(caseId,b){
+async function addFirstStage(id,b){
  try{
-  await api('POST',`/api/cases/${caseId}/stages`,{body:{level:b.level,court:b.court,case_no:b.case_no,started_on:b.filed_on,status:'ongoing'}});
-  if(b.opponent_name)await api('POST',`/api/cases/${caseId}/opponents`,{body:{name:b.opponent_name}});
+  await api('POST',`/api/cases/${id}/stages`,{body:{level:b.level,court:b.court,case_no:b.case_no,started_on:b.filed_on,status:'ongoing'}});
+  if(b.opponent_name)await api('POST',`/api/cases/${id}/opponents`,{body:{name:b.opponent_name}});
  }catch(e){fail(e)}
 }
 FORM.saveCase=async(v,d,f)=>{busy(f,true);
@@ -299,7 +295,7 @@ function caseFinanceTab(d){
  const paidFees=num(f.paid_fees)>0?`<div class="small muted">رسوم مدفوعة ${money(f.paid_fees)}</div>`:'';
  const strip=`<div class="strip">${stripItem('الأتعاب',moneyOr(f.agreed_fee))}${stripItem('المدفوع من الأتعاب',money(f.fee_paid))}${stripItem('الرسوم المقدّرة',moneyOr(d.c.estimated_fees))}${stripItem('المصاريف',money(f.expenses)+paidFees)}${stripItem('الفواتير المسددة',`${money(f.invoice_paid)} / ${money(f.invoiced)}`)}</div>`;
  const addExpense=inl('itemAdd',[{k:'description',l:'بيان المصروف',req:1,wide:1},{k:'kind',l:'النوع',type:'select',opts:()=>opts('ExpenseKind'),def:'expense'},{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'spent_on',l:'التاريخ',type:'date',def:today()},{k:'file',l:'السند (اختياري)',type:'file',accept:'.pdf,image/*'}],`${itemAttrs('expenses',id)} data-matter="${id}" data-file-field="voucher_attachment_id"`);
- const newInvoice=PAGES.invoice?`<button class="btn primary sm" data-act="newInvoice" data-matter="${id}">${icon('plus',14)} فاتورة جديدة</button>`:'';
+ const newInvoice=`<button class="btn primary sm" data-act="newInvoice" data-matter="${id}">${icon('plus',14)} فاتورة جديدة</button>`;
  return strip+`<div class="stack">${card('مصاريف القضية',table(matterExpCols,d.exps,{emptyText:'لا توجد مصاريف مسجلة على هذه القضية'})+addExpense,{pad:false})}${installmentsCard(id,d.inst)}${card('فواتير القضية',invoiceTable(d.invs),{pad:false,actions:newInvoice})}</div>`;
 }
 const CASE_BODY={overview:caseOverviewTab,stages:caseStagesTab,sessions:caseSessionsTab,judgments:caseJudgmentsTab,deadlines:caseDeadlinesTab,
@@ -326,7 +322,6 @@ PAGES.case=async id=>{
  caseJudgments=d.jud||[];
  return caseHead(d)+caseStrip(d)+caseTabs(d,tab)+CASE_BODY[tab](d);
 };
-CONNECTED.add('case');
 /* ===== stages ===== */
 SCH.stage=[{k:'level',l:'المرحلة',type:'select',opts:()=>opts('StageLevel'),req:1},{k:'court',l:'المحكمة',type:'select',opts:()=>optsBlank('Court')},
  {k:'case_no',l:'رقم الدعوى في هذه المرحلة'},{k:'started_on',l:'تاريخ البدء',type:'date'},{k:'ended_on',l:'تاريخ الانتهاء',type:'date'},
@@ -365,5 +360,4 @@ FORM.verifyDeadline=async(v,d,f)=>{busy(f,true);
 ACT.closeDeadline=d=>confirmDlg('إغلاق هذا الموعد؟',async()=>{
  try{await api('PATCH',`/api/deadlines/${d.id}`,{body:{status:'closed'}});toast('تم إغلاق الموعد');refresh()}catch(e){fail(e)}},
  {title:'تأكيد',btn:'إغلاق',cls:'primary'});
-/* still used by the demo invoices page */
-const invBadge=i=>i.paid>=i.amount?badge('مسدّدة','ok'):i.paid>0?badge('مسدّدة جزئياً','warn'):badge('غير مسدّدة','bad');
+

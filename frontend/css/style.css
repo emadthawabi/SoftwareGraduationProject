@@ -57,5 +57,3 @@ input[type=number],input[type=date],input[type=time],input[type=tel],input[type=
 .chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{border:1px solid var(--border);background:var(--surface);border-radius:99px;padding:3px 12px;font-size:12px;font-weight:600}.chips button.active{background:var(--accent);border-color:var(--accent);color:#ffffff}
 .fmtbar{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
 .auth{grid-column:1/-1;display:grid;place-items:center;padding:20px;min-height:100vh}.auth>.card{width:min(380px,100%)}.auth .btn{width:100%;justify-content:center}.auth form{margin-bottom:10px}.auth p{margin-bottom:12px}
-.demo-note{margin-bottom:16px}
-

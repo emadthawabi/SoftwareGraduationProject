@@ -8,3 +8,4 @@ class EnumOption(BaseModel):
 
 class MetaOut(BaseModel):
     enums: dict[str, list[EnumOption]]
+    audit_tables: list[EnumOption] = []
