@@ -206,7 +206,6 @@ async function execPage(id){
  return execHead(d)+execTop(d)+execTabs(d,tab)+EXEC_BODY[tab](d);
 }
 PAGES.exec=id=>id?execPage(id):execListPage();
-CONNECTED.add('exec');
 
 /* ===== office files list ===== */
 const kindBadge=x=>badge(lbl('OfficeFileKind',x.kind),x.kind==='company'?'info':x.kind==='land'?'ok':'');
@@ -383,4 +382,3 @@ async function officePage(id){
  return officeHead(d)+officeTabs(d,tab)+OFFICE_BODY[tab](d);
 }
 PAGES.office=id=>id?officePage(id):officeListPage();
-CONNECTED.add('office');

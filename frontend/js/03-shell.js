@@ -32,26 +32,33 @@ ICONS.cash='M2 6h20v12H2z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M6 12h.01 M18 12h.0
 const NAV=[
  {g:'',items:[['dashboard','لوحة التحكم','home']]},
  {g:'العمل القانوني',items:[['cases','القضايا','briefcase','open_cases'],['sessions','الجلسات','calendar','sessions_next_7_days'],['exec','القضايا التنفيذية','gavel','open_execs'],['office','ملفات المكتب','folder','open_office_files']]},
- {g:'العملاء والمالية',items:[['clients','العملاء','users','clients'],['invoices','الفواتير','receipt'],['receipts','المقبوضات','cash'],['expenses','المصاريف','wallet']]}];
+ {g:'العملاء والمالية',items:[['clients','العملاء','users','clients'],['invoices','الفواتير','receipt'],['receipts','المقبوضات','cash'],['expenses','المصاريف','wallet']]},
+ {g:'الإدارة',admin:true,items:[['users','المستخدمون','users'],['settings','إعدادات المكتب','building'],['audit','سجل العمليات','clock'],['lists','القوائم','menu']]}];
 const NAVMAP={case:'cases',client:'clients',invoice:'invoices',receipt:'receipts'};
+/* the "new" menu; an entry with a 4th item is for admins only */
+const NEW_MENU=[['newCase','قضية','briefcase'],['newSession','جلسة','calendar'],['newClient','عميل','users'],['newInvoice','فاتورة','receipt'],
+ ['newReceipt','مقبوض','cash'],['newExec','ملف تنفيذي','gavel'],['newOffice','ملف مكتب','folder'],['newExpense','مصروف','wallet'],['newUser','مستخدم','users',1]];
+const officeName=()=>ME?.office_name||'المكتب القانوني';
 function buildShell(){
  SCREEN='';
- document.title=ME.office_name||'المكتب القانوني';
- $('#app').innerHTML=`<aside class="sidebar" id="sidebar"><div class="brand"><div class="logo">${icon('scale',20)}</div><div>${esc(ME.office_name||'المكتب القانوني')}<small>نظام إدارة القضايا والعملاء</small></div></div><nav id="nav"></nav></aside>
+ document.title=officeName();
+ $('#app').innerHTML=`<aside class="sidebar" id="sidebar"><div class="brand"><div class="logo">${icon('scale',20)}</div><div>${esc(officeName())}<small>نظام إدارة القضايا والعملاء</small></div></div><nav id="nav"></nav></aside>
  <div class="main"><header class="topbar"><button class="btn icon menu-btn" data-act="toggleNav">${icon('menu')}</button>
  <div class="gsearch">${icon('search')}<input id="gs" type="search" placeholder="بحث سريع: قضية، عميل، رقم دعوى، ملف..." autocomplete="off" data-input="gsearch"><div class="gresults" id="gresults" hidden></div></div>
  <div class="grow"></div><div class="menu"><button class="btn" data-act="toggleUser">${icon('users',16)} ${esc(ME.name)}</button><div class="menu-pop" id="usermenu" hidden>
  <button data-act="openPassword">${icon('edit',16)} تغيير كلمة المرور</button><button data-act="logout">${icon('x',16)} تسجيل الخروج</button></div></div><div class="menu"><button class="btn primary" data-act="toggleNew">${icon('plus',16)} جديد</button><div class="menu-pop" id="newmenu" hidden>
- ${[['newCase','قضية','briefcase'],['newSession','جلسة','calendar'],['newClient','عميل','users'],['newInvoice','فاتورة','receipt'],['newReceipt','مقبوض','cash'],['newExec','ملف تنفيذي','gavel'],['newOffice','ملف مكتب','folder'],['newExpense','مصروف','wallet']].map(([a,l,i])=>`<button data-act="${a}">${icon(i,16)} ${l}</button>`).join('')}</div></div></header>
+ ${NEW_MENU.filter(x=>!x[3]||isAdmin()).map(([a,l,i])=>`<button data-act="${a}">${icon(i,16)} ${l}</button>`).join('')}</div></div></header>
  <main id="page"></main></div>`;
 }
+/* rebuilds the sidebar and top bar after ME changes (own name, office name), then the page */
+function refreshShell(){buildShell();return renderPage()}
 let NAV_COUNTS={};
 const loadCounts=()=>api('GET','/api/nav-counts').then(c=>(NAV_COUNTS=c||{})).catch(e=>{if(!e?.handled)console.warn('nav counts',e);return NAV_COUNTS});
 function drawNav(r){
  if(!$('#nav'))return;  // the login screen replaced the app
  const cur=NAVMAP[r]||r;
- $('#nav').innerHTML=NAV.map(g=>`${g.g?`<div class="navgroup">${g.g}</div>`:''}${g.items.map(([k,l,i,c])=>`<button class="navitem ${k===cur?'active':''}" data-go="${k}">${icon(i)}<span>${l}</span>${c&&NAV_COUNTS[c]!=null?`<span class="count">${NAV_COUNTS[c]}</span>`:''}</button>`).join('')}`).join('');
- $('#sidebar').classList.remove('open');document.title=l_title(cur)+' · المكتب القانوني'}
+ $('#nav').innerHTML=NAV.filter(g=>!g.admin||isAdmin()).map(g=>`${g.g?`<div class="navgroup">${g.g}</div>`:''}${g.items.map(([k,l,i,c])=>`<button class="navitem ${k===cur?'active':''}" data-go="${k}">${icon(i)}<span>${l}</span>${c&&NAV_COUNTS[c]!=null?`<span class="count">${NAV_COUNTS[c]}</span>`:''}</button>`).join('')}`).join('');
+ $('#sidebar').classList.remove('open');const t=l_title(cur);document.title=(t?t+' · ':'')+officeName()}
 function syncNav(r){drawNav(r);loadCounts().then(()=>{if(route().r===r)drawNav(r)})}
 const l_title=k=>NAV.flatMap(g=>g.items).find(i=>i[0]===k)?.[1]||'';
 ACT.toggleNav=()=>$('#sidebar').classList.toggle('open');
@@ -59,7 +66,7 @@ const toggleMenu=id=>{const m=$(id),open=m.hidden;closeMenus();m.hidden=!open};
 ACT.toggleNew=()=>toggleMenu('#newmenu');
 ACT.toggleUser=()=>toggleMenu('#usermenu');
 const SEARCH_GO={case:r=>'case-'+r.id,client:r=>'client-'+r.id,enforcement:r=>'exec-'+r.id,office:r=>'office-'+r.id,
- invoice:r=>PAGES.invoice?'invoice-'+r.id:'invoices'};
+ invoice:r=>'invoice-'+r.id};
 const searchItem=r=>`<div class="ritem" data-go="${SEARCH_GO[r.type](r)}"><span class="rtype">${esc(r.type==='office'&&r.kind?lbl('OfficeFileKind',r.kind):lbl('SearchType',r.type))}</span><div><div class="bold">${esc(r.title)}${r.archived?' '+badge('مؤرشف','neutral'):''}</div><div class="small muted">${esc(r.subtitle||'')}</div></div></div>`;
 let _gsSeq=0;
 async function gsearchNow(q){

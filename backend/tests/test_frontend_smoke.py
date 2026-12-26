@@ -1,7 +1,9 @@
 """Render the frontend in Node against the real app on the test database."""
+import json
 import shutil
 import socket
 import subprocess
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -58,14 +60,18 @@ def wait_until_up(base_url):
 def run_smoke(routes, email="admin@example.com"):
     """Render the routes as this user; fail with the script's output if any of them breaks.
 
+    A route is "#hash" or a dict with texts to check (see frontend/tests/README.md).
+
     The calling test needs the `seed` fixture (or one built on it, such as `admin_client`).
     To test pages with data, create it through `admin_client` first, then call this.
     """
-    with live_server() as base_url:
+    with tempfile.TemporaryDirectory() as folder, live_server() as base_url:
+        routes_file = Path(folder) / "routes.json"
+        routes_file.write_text(json.dumps(routes, ensure_ascii=False), encoding="utf-8")
         result = subprocess.run(
             ["node", str(SCRIPT), "--base", base_url, "--email", email, "--password", PASSWORD,
-             "--routes", ",".join(routes)],
-            capture_output=True, text=True, timeout=120,
+             "--routes-file", str(routes_file)],
+            capture_output=True, text=True, encoding="utf-8", timeout=120,
         )
     assert result.returncode == 0, f"render smoke test failed:\n{result.stdout}\n{result.stderr}"
 
@@ -209,6 +215,33 @@ def seed_money(client, ids):
     return {"draft": draft, "paid": paid, "cancelled": cancelled, "transfer": transfer, "cheque": cheque, "voided": voided}
 
 
+def seed_admin_data(client):
+    """Data for the admin pages: users in each state, list items, office details (all leave audit rows)."""
+    post(client, "/api/users", name="سكرتيرة المكتب", email="secretary@example.com", role="secretary",
+         temporary_password="Temporary-123")
+    former = post(client, "/api/users", name="محامٍ سابق", email="former@example.com", role="lawyer",
+                  temporary_password="Temporary-123")
+    post(client, f"/api/users/{former['id']}/deactivate")
+    post(client, "/api/lists", kind="expense_category", name="رسوم بريد")
+    post(client, "/api/lists", kind="attachment_category", name="لوائح الدعوى")
+    response = client.patch("/api/office", json={"phone": "092345678", "address": "نابلس – شارع فيصل"})
+    assert response.status_code == 200, response.text
+
+
+# what each admin page must show to an admin, and must never show to anyone else
+ADMIN_PAGES = {
+    "#users": ["سكرتيرة المكتب", "secretary@example.com", "موقوف", "بانتظار تغيير كلمة المرور"],
+    "#settings": ["مكتب الاختبار", "092345678", "نابلس – شارع فيصل"],
+    "#audit": ["دخول ناجح", "المستخدمون", "التالي"],
+    "#lists": ["رسوم بريد", "لوائح الدعوى"],
+}
+
+
+def admin_routes():
+    return [{"route": r, "expect": texts, "absent": ["غير مسموح"], "nav_expect": ["الإدارة"]}
+            for r, texts in ADMIN_PAGES.items()]
+
+
 def money_routes(ids):
     """Invoices in each state (partial, draft, paid, cancelled), receipts (allocated, partly allocated, voided)."""
     invoices = [ids[k]["id"] for k in ("invoice", "draft", "paid", "cancelled")]
@@ -238,7 +271,22 @@ def routes(ids):
 
 
 def test_pages_render(admin_client):
-    run_smoke(routes(seed_data(admin_client)))
+    ids = seed_data(admin_client)
+    seed_admin_data(admin_client)
+    run_smoke([*routes(ids), *admin_routes()])
+
+
+def test_pages_render_as_lawyer(admin_client):
+    ids = seed_data(admin_client)
+    seed_admin_data(admin_client)
+    pages = [{"route": r, "absent": ["غير مسموح"], "nav_absent": ["الإدارة"]} for r in routes(ids)]
+    forbidden = [{"route": r, "expect": ["غير مسموح"], "absent": texts, "nav_absent": ["الإدارة"]}
+                 for r, texts in ADMIN_PAGES.items()]
+    run_smoke(pages + forbidden, email="lawyer@example.com")
+
+
+def test_unknown_route_shows_the_dashboard(admin_client):
+    run_smoke([{"route": "#no-such-page", "expect": ["لوحة التحكم"]}])
 
 
 def test_unknown_client_page(admin_client):

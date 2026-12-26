@@ -4,6 +4,7 @@ import pkgutil
 import re
 
 import app.models
+from app.schemas.audit import TABLE_LABELS
 from app.schemas.dashboard import AttentionKind
 from app.schemas.finance import PaymentStatus
 from app.schemas.search import SearchType
@@ -48,3 +49,11 @@ def test_every_enum_member_has_an_arabic_label_in_order(lawyer_client):
 def test_matter_status_labels(lawyer_client):
     options = lawyer_client.get("/api/meta").json()["enums"]["MatterStatus"]
     assert [option["label"] for option in options] == ["جارية", "معلقة", "مغلقة"]
+
+
+def test_audit_tables_are_the_tables_the_audit_log_accepts(lawyer_client, admin_client):
+    tables = lawyer_client.get("/api/meta").json()["audit_tables"]
+    assert [t["value"] for t in tables] == list(TABLE_LABELS)
+    for table in tables:
+        assert ARABIC.search(table["label"]), table
+        assert admin_client.get("/api/audit", params={"table": table["value"]}).status_code == 200

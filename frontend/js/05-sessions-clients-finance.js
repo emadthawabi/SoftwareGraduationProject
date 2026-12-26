@@ -48,10 +48,10 @@ ACT.editSession=async d=>{const s=ROWS.get(d.id);
  try{await loadDirectory()}catch(e){return fail(e)}
  openDrawer('تعديل الجلسة','saveSession',sessionFields({}),{...s,date:localDate(s.scheduled_at),time:localTime(s.scheduled_at)},`data-id="${s.id}" data-case="${s.case_id}"`)};
 FORM.saveSession=async(v,d,f)=>{
- const caseId=v.case_id||d.case;
+ const forCase=v.case_id||d.case;
  let stageId=v.stage_id||d.stage;
  if(!d.id&&!stageId){
-  stageId=(CACHE.cases||[]).find(x=>x.id===caseId)?.current_stage?.id;
+  stageId=(CACHE.cases||[]).find(x=>x.id===forCase)?.current_stage?.id;
   if(!stageId)return toast('لا توجد مرحلة جارية لهذه القضية؛ أضف مرحلة من صفحة القضية');
  }
  busy(f,true);
@@ -59,7 +59,7 @@ FORM.saveSession=async(v,d,f)=>{
   const text=k=>v[k]?.trim()||null;
   const body={scheduled_at:toIso(v.date,v.time),status:v.status||'scheduled',attending_lawyer_id:v.attending_lawyer_id||null,
    substituting_for_id:v.substituting_for_id||null,postponement_reason:text('postponement_reason'),decision:text('decision'),notes:text('notes')};
-  if(v.minutes instanceof File&&v.minutes.size)body.minutes_attachment_id=(await upload(`/api/matters/${caseId}/attachments`,v.minutes)).id;
+  if(v.minutes instanceof File&&v.minutes.size)body.minutes_attachment_id=(await upload(`/api/matters/${forCase}/attachments`,v.minutes)).id;
   await api(d.id?'PATCH':'POST',d.id?`/api/sessions/${d.id}`:`/api/stages/${stageId}/sessions`,{body});
   dropCache('cases');toast('تم حفظ الجلسة');closeOverlay();refresh();
  }catch(e){fail(e)}
@@ -91,7 +91,6 @@ PAGES.sessions=async()=>{await loadDirectory();const list=await LIST.sessions();
  const toolbar=seg('sessWhen',[['upcoming','القادمة'],['past','السابقة'],['all','الكل']],ui.f.sessions.when)+filterSelect('sessions','status',optsBlank('SessionStatus','كل الحالات'));
  return head({title:'الجلسات',sub:'مواعيد الجلسات ورقم الدعوى والمحكمة وأسباب التأجيل',actions:`<button class="btn primary" data-act="newSession">${icon('plus',16)} جلسة جديدة</button>`})+`<section class="card"><div class="toolbar">${toolbar}</div><div id="list">${list}</div></section>`};
 ACT.sessWhen=d=>{ui.f.sessions.when=d.v;refresh()};
-CONNECTED.add('sessions');
 /* ===== clients ===== */
 Object.assign(ERR_DETAIL,{'Client is linked to a file; unlink it first':'لا يمكن حذف عميل مرتبط بقضايا أو ملفات','Client not found':'العميل غير موجود'});
 SCH.client=[{k:'name',l:'اسم العميل',req:1,full:1},{k:'type',l:'نوع العميل',type:'select',opts:()=>opts('ClientType'),req:1},{k:'national_id',l:'رقم الهوية / رقم التسجيل'},{k:'phone',l:'الهاتف',type:'tel'},{k:'email',l:'البريد الإلكتروني',type:'email'},{k:'address',l:'العنوان',full:1},{k:'notes',l:'ملاحظات',type:'textarea',full:1}];
@@ -117,7 +116,7 @@ ACT.delClient=d=>confirmDlg('حذف هذا العميل؟',async()=>{
  try{await api('DELETE',`/api/clients/${d.id}`);dropCache('clients');toast('تم الحذف');go('clients')}catch(e){fail(e)}});
 /* client detail: one table per tab */
 const clientCases=rows=>table([{h:'القضية',f:x=>`<div class="cell-title">${esc(x.title)}</div><div class="small muted">${esc(x.internal_no)}</div>`},{h:'المرحلة',f:x=>x.current_stage?badge(lbl('StageLevel',x.current_stage.level)):dash},{h:'الأتعاب',f:x=>moneyOr(x.agreed_fee)},{h:'الحالة',f:x=>statusBadge(x.status)}],rows,{go:x=>'case-'+x.id,emptyText:'لا توجد قضايا'});
-const clientInvoices=rows=>table([{h:'التاريخ',f:i=>dt(i.issued_on)},{h:'الرقم',f:i=>`<bdi class="num">${esc(i.number)}</bdi>`},{h:'القضية',f:i=>esc(i.matter_title||'—')},{h:'القيمة',f:i=>money(i.total)},{h:'المسدَّد',f:i=>money(i.paid)},{h:'الحالة',f:i=>invoiceBadge(i)}],rows,{go:PAGES.invoice?i=>'invoice-'+i.id:undefined,emptyText:'لا توجد فواتير'});
+const clientInvoices=rows=>table([{h:'التاريخ',f:i=>dt(i.issued_on)},{h:'الرقم',f:i=>`<bdi class="num">${esc(i.number)}</bdi>`},{h:'القضية',f:i=>esc(i.matter_title||'—')},{h:'القيمة',f:i=>money(i.total)},{h:'المسدَّد',f:i=>money(i.paid)},{h:'الحالة',f:i=>invoiceBadge(i)}],rows,{go:i=>'invoice-'+i.id,emptyText:'لا توجد فواتير'});
 const clientExecs=rows=>table([{h:'الملف',f:x=>`<div class="cell-title">${esc(x.exec_no||x.title)}</div>`},{h:'المدين',f:x=>esc(x.debtors.map(p=>p.name).join('، ')||'—')},{h:'القيمة',f:x=>moneyOr(x.value)},{h:'المقبوض',f:x=>money(x.collected)}],rows,{go:x=>'exec-'+x.id,emptyText:'لا توجد ملفات تنفيذية'});
 const clientOffice=rows=>table([{h:'الملف',f:x=>`<div class="cell-title">${esc(x.title)}</div>`},{h:'النوع',f:x=>badge(lbl('OfficeFileKind',x.kind))},{h:'الحالة',f:x=>statusBadge(x.status)}],rows,{go:x=>'office-'+x.id,emptyText:'لا توجد ملفات'});
 const clientStats=(caseCount,f)=>`<div class="grid g4" style="margin-bottom:16px">${stat({l:'القضايا',v:caseCount})}${stat({l:'الأتعاب المتفق عليها',v:money(f.agreed_fees)})}${stat({l:'المفوتر',v:money(f.invoiced),s:`المسدَّد ${money(f.invoice_paid)}`})}${stat({l:'المستحق',v:money(f.invoice_due),cls:num(f.invoice_due)?'bad':'',s:num(f.unallocated)>0?'مقبوض غير مخصّص '+money(f.unallocated):''})}</div>`;
@@ -143,7 +142,6 @@ PAGES.client=async id=>{
  if(tab==='files')body=filesCard('مرفقات العميل',`/api/clients/${c.id}/attachments`,files,'لا توجد مرفقات للعميل.');
  return head({crumbs:[{t:'العملاء',go:'clients'},{t:c.name}],title:esc(c.name),sub:`${badge(lbl('ClientType',c.type))} <bdi class="num">${esc(c.phone||'')}</bdi>${c.email?' · '+esc(c.email):''}`,actions:`<button class="btn" data-act="editClient" data-id="${c.id}">${icon('edit',16)} تعديل</button>`})+
  clientStats(cases.length,finance)+tabsBar('client',[['cases','القضايا',cases.length],['invoices','الفواتير',invoices.length],['receipts','المقبوضات',receipts.length],['exec','التنفيذ',execs.length],['office','ملفات المكتب',offices.length],['files','المرفقات',files.length]],tab)+body};
-CONNECTED.add('clients');CONNECTED.add('client');
 /* ===== money pages: shared ===== */
 Object.assign(ui.f,{invoices:{status:'',payment_status:'',client_id:'',matter_id:'',q:''},
  receipts:{client_id:'',method:'',status:'',unallocated:'',from:'',to:''},
@@ -237,7 +235,6 @@ PAGES.invoices=async()=>{
   `<div class="grid g3" style="margin-bottom:16px">${stat({l:'إجمالي الفواتير الصادرة',v:money(s.total)})}${stat({l:'المحصّل',v:money(s.collected),cls:'ok'})}${stat({l:'المستحق',v:money(s.due),cls:num(s.due)?'bad':''})}</div>`+
   `<section class="card"><div class="toolbar">${toolbar}</div><div id="list">${list}</div></section>`};
 ACT.invPay=d=>{ui.f.invoices.payment_status=d.v;refresh()};
-CONNECTED.add('invoices');
 /* ===== invoice page ===== */
 const INVOICE_CLS={draft:'warn',issued:'info',cancelled:'neutral'};
 function invoiceHead(inv){
@@ -280,7 +277,6 @@ PAGES.invoice=async id=>{
  try{inv=await api('GET',`/api/invoices/${id}`)}catch(e){if(isMissing(e))return notFound('الفاتورة غير موجودة','invoices','العودة للفواتير');throw e}
  keep(inv,inv.lines);
  return invoiceHead(inv)+invoiceStrip(inv)+invoiceNotice(inv)+invoiceLinesCard(inv)};
-CONNECTED.add('invoice');
 /* ===== invoice drawers and actions ===== */
 const fileClientOpts=(rows,hasMatter)=>rows.length?rows.map(x=>[x.client_id,x.client_name+(x.is_principal?' (رئيسي)':'')])
  :[['',hasMatter?'— لا يوجد موكلون مرتبطون بهذا الملف —':'— اختر الملف أولاً —']];
@@ -375,7 +371,6 @@ PAGES.receipts=async()=>{
   filterDate('receipts','from','من')+filterDate('receipts','to','إلى');
  return head({title:'المقبوضات',sub:'ما يقبضه المكتب من العملاء وتخصيصه على الفواتير وأقساط الأتعاب',actions:`<button class="btn primary" data-act="newReceipt">${icon('plus',16)} مقبوض جديد</button>`})+
   `<section class="card"><div class="toolbar">${toolbar}</div><div id="list">${list}</div></section>`};
-CONNECTED.add('receipts');
 /* ===== receipt page ===== */
 function receiptHead(r){
  const posted=r.entry_status==='posted';
@@ -409,13 +404,12 @@ PAGES.receipt=async id=>{
  keep(r);
  const voided=r.entry_status==='posted'?'':'<div class="callout warn" style="margin-bottom:16px">هذا المقبوض ملغى: لا يُحتسب، وأُلغيت تخصيصاته، ولا يمكن تعديله. أدخل مقبوضاً جديداً عند الحاجة.</div>';
  return receiptHead(r)+receiptStrip(r)+voided+`<div class="grid g23"><div class="stack">${allocationsCard(r,files)}</div><div class="stack">${receiptInfoCard(r)}</div></div>`};
-CONNECTED.add('receipt');
 /* ===== receipt drawers and actions ===== */
 const NO_TARGET=['','— بدون تخصيص الآن —'];
 /* what this client still owes: issued invoices (and their lines when there are several) and untied instalments */
-async function loadTargets(clientId){
- const [invs,files]=await Promise.all([api('GET','/api/invoices',{query:{client_id:clientId,status:'issued',limit:200}}),
-  api('GET',`/api/clients/${clientId}/matters`)]);
+async function loadTargets(client){
+ const [invs,files]=await Promise.all([api('GET','/api/invoices',{query:{client_id:client,status:'issued',limit:200}}),
+  api('GET',`/api/clients/${client}/matters`)]);
  const inst=(await Promise.all(files.map(m=>api('GET',`/api/matters/${m.id}/fee-installments`)
   .then(rows=>rows.map(x=>({...x,file:m})))))).flat();
  const out=[];
@@ -522,7 +516,6 @@ PAGES.expenses=async()=>{
  return head({title:'المصاريف',sub:'مصاريف المكتب العامة (بلا ملف) ومصاريف الملفات: القضايا والتنفيذ وملفات المكتب',actions:`<button class="btn primary" data-act="newExpense" data-scope="${tab}">${icon('plus',16)} ${tab==='office'?'مصروف للمكتب':'مصروف على ملف'}</button>`})+
   `<div class="grid g4" style="margin-bottom:16px">${stats}</div><div style="margin-bottom:14px">${seg('tab',[['office','🏢 مصاريف المكتب العامة'],['matters','⚖ مصاريف الملفات']],tab,'data-k="expenses"')}</div>`+
   `<section class="card"><div class="toolbar">${toolbar}</div><div id="list">${list}</div></section>`};
-CONNECTED.add('expenses');
 /* the file of an expense cannot change after it is created, so only a new one has the file select */
 function expenseFields({create,onFile}){
  return [...(create?[{k:'matter_id',l:'الملف',type:'select',opts:matterChoiceOpts(onFile?'— اختر —':'— مصروف عام للمكتب (بلا ملف) —'),req:onFile,full:1}]:[]),
