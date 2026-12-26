@@ -11,7 +11,8 @@ Opening `index.html` directly no longer works: every page needs the API and a lo
 ## Structure
 ```
 index.html
-css/style.css                         Layout + grayscale design tokens
+css/style.css                         Design tokens (warm palette), layout and components
+fonts/                                Bundled IBM Plex Sans Arabic (woff2) and its OFL license
 js/02-core.js                         Helpers, router, shared UI pieces (tables, forms, drawer, toast), API calls, attachments, event delegation
 js/03-shell.js                        Login screens, sidebar, top bar, global search, "New" menu
 js/04-dashboard-cases.js              Shared file-page pieces, Dashboard, Cases list + detail
@@ -39,7 +40,12 @@ they are in the الإدارة sidebar group, and anyone else gets a «غير م
 - **Sub-items of a file** (procedures, required items, tasks, expenses, instalments, opponents, judgments, deadlines)
   have one entry each in `ITEM` and share `FORM.itemAdd/itemSave` and `ACT.itemEdit/itemDel/itemToggle`
   (used by cases, enforcement files and office files alike).
-- **Styling:** layout only, in grayscale (no colors, no shadows). All colors are variables in `:root` at the top of `css/style.css`, so a color scheme can be added later by editing those values.
+- **Styling:** `css/style.css` is ordered tokens → base → layout → components → pages. The warm palette is in `:root`
+  at the top (`--apricot` … `--accent`, the dark `--side-*` sidebar, soft/strong pairs for ok/warn/bad/info); change
+  colours there, not in the rules. `--faint` is for icons only, and text on tinted fills uses `--charcoal`, so small
+  text keeps a 4.5:1 contrast. Shadows are only on drawers, dialogs and menus.
+- **Font:** IBM Plex Sans Arabic (400–700, `arabic` and `latin` subsets) is bundled in `fonts/` with its license
+  (`OFL.txt`). The server's content policy does not allow fonts from other sites, so do not link Google Fonts.
 
 ## Add a page
 1. `PAGES.myPage = id => head({title:'...'}) + ...` and (for lists) `LIST.myPage`.
