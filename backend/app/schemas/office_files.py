@@ -113,5 +113,6 @@ class OfficeFileOut(OutModel):
     papers_received: int = 0
     papers_total: int = 0
     paid_fees: Decimal = Decimal("0.00")
+    fee_paid: Decimal = Decimal("0.00")
     created_at: datetime
     updated_at: datetime

@@ -2,27 +2,14 @@
 /* ===== schemas ===== */
 const demoClientOpts=()=>db.clients.map(c=>[c.id,c.name]);  // for the pages that still use demo data
 const demoCaseOpts=none=>(none?[['','— بدون قضية —']]:[]).concat(db.cases.map(c=>[c.id,c.title]));
-const lawyerOpts=()=>LAWYERS.map(l=>[l,'المحامي '+l]);
 const SCH={
  invoice:[{k:'clientId',l:'العميل',type:'select',opts:demoClientOpts,req:1},{k:'caseId',l:'القضية',type:'select',opts:()=>demoCaseOpts(1)},{k:'amount',l:'قيمة الفاتورة (₪)',type:'number',req:1},{k:'paid',l:'المبلغ المدفوع (₪)',type:'number'},{k:'date',l:'تاريخ الفاتورة',type:'date'}],
- exec:[{k:'execNo',l:'رقم الملف التنفيذي',req:1},{k:'caseRef',l:'رقم الدعوى الأصلية'},{k:'caseId',l:'القضية المرتبطة (إن وُجدت)',type:'select',opts:()=>demoCaseOpts(1),full:1},{k:'clientId',l:'الموكل (الدائن)',type:'select',opts:demoClientOpts,req:1},{k:'debtor',l:'المدين'},{k:'court',l:'دائرة التنفيذ',def:'دائرة تنفيذ نابلس'},{k:'value',l:'قيمة الدعوى (₪)',type:'number',req:1},{k:'basis',l:'سند التنفيذ',full:1},{k:'status',l:'الحالة',type:'select',opts:[['ongoing','جارٍ'],['closed','مكتمل']]}],
- office:[{k:'title',l:'العنوان',req:1,full:1},{k:'kind',l:'نوع الملف',type:'select',opts:Object.entries(OFFICE_KINDS)},{k:'clientId',l:'الموكل',type:'select',opts:demoClientOpts,req:1},{k:'sub',l:'نوع المعاملة / الاستشارة',ph:'مثال: تأسيس شركة، نقل ملكية، إنذار عدلي'},{k:'ref',l:'رقم التسجيل / القطعة والحوض'},{k:'lawyer',l:'المحامي المسؤول',type:'select',opts:lawyerOpts},{k:'fee',l:'الأتعاب المتفق عليها (₪)',type:'number'},{k:'feePaid',l:'المدفوع من الأتعاب (₪)',type:'number'},{k:'notes',l:'ملاحظات',type:'textarea',full:1}],
  officeExp:[{k:'cat',l:'التصنيف',type:'select',opts:OFFICE_CATS.map(c=>[c,c])},{k:'d',l:'التاريخ',type:'date',req:1},{k:'t',l:'البيان',req:1,full:1},{k:'amount',l:'المبلغ (₪)',type:'number',req:1}],
  caseExp:[{k:'caseId',l:'القضية',type:'select',opts:()=>demoCaseOpts(),req:1,full:1},{k:'d',l:'التاريخ',type:'date',req:1},{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'t',l:'البيان',req:1,full:1}]
 };
 const numKeys=['clientId','caseId','fee','feePaid','courtFees','amount','paid','value'];
 const castForm=v=>{const o={...v};numKeys.forEach(k=>{if(k in o)o[k]=o[k]===''?(k==='caseId'?null:0):Number(o[k])});return o};
-const ENT={case:C,exec:id=>byId(db.exec,id),office:id=>byId(db.office,id)};
-/* generic sub-collection handlers (procedures, plan, expenses, ...) */
-const SUBDEF={plan:{done:false},required:{ok:false},papers:{ok:false},tasks:{done:false,doneDate:'',files:[]}};
-FORM.subAdd=(v,d)=>{const e=ENT[d.ent](d.id),o=castForm(v);const item={id:nid(),...JSON.parse(JSON.stringify(SUBDEF[d.sub]||{})),...o};if(item.due===''&&d.sub!=='required')item.due='';(e[d.sub]=e[d.sub]||[]).push(item);toast('تمت الإضافة');refresh()};
-ACT.subDel=d=>{const e=ENT[d.ent](d.id);removeId(e[d.sub],d.sid);refresh()};
-ACT.subToggle=d=>{const x=byId(ENT[d.ent](d.id)[d.sub],d.sid);x[d.field]=!x[d.field];if(d.field==='done')x.doneDate=x.done?today():'';refresh()};
-const subAttrs=(ent,id,sub)=>`data-ent="${ent}" data-id="${id}" data-sub="${sub}"`;
-/* shared list renderers used by several pages */
-function timeline(e,ent,sub='procedures'){const l=[...e[sub]].sort((a,b)=>a.d.localeCompare(b.d));return l.length?`<ul class="timeline">${l.map(p=>`<li><span class="dot"></span><div class="grow"><div class="t">${esc(p.t)}</div><div class="small muted">${dt(p.d)}</div></div><button class="btn ghost icon" data-act="subDel" ${subAttrs(ent,e.id,sub)} data-sid="${p.id}">${icon('trash',16)}</button></li>`).join('')}</ul>`:empty('لا توجد إجراءات مسجلة بعد','clock')}
-function checklist(e,ent,sub,okField='ok',dueField='due'){const l=e[sub];return l.length?`<div class="list">${l.map(p=>`<div class="check ${p[okField]?'done':''}"><input type="checkbox" ${p[okField]?'checked':''} data-act="subToggle" ${subAttrs(ent,e.id,sub)} data-sid="${p.id}" data-field="${okField}"><div class="grow"><div class="ttl">${esc(p.t)}</div>${p[dueField]!==undefined?`<div class="small">${dueTag(p[dueField],p[okField])}</div>`:''}</div>${badge(p[okField]?'مستلمة':'مطلوبة',p[okField]?'ok':'warn')}<button class="btn ghost icon" data-act="subDel" ${subAttrs(ent,e.id,sub)} data-sid="${p.id}">${icon('trash',16)}</button></div>`).join('')}</div>`:empty('لا توجد عناصر','check')}
-/* ===== shared by the file pages (cases now, enforcement and office files later) ===== */
+/* ===== shared by the file pages (cases, enforcement files, office files) ===== */
 /* one entry per kind of sub-item: where to add, where to change one, and its edit drawer */
 const ITEM={
  procedures:{add:id=>`/api/matters/${id}/procedures`,one:i=>`/api/procedures/${i}`,title:'تعديل الإجراء',
@@ -117,7 +104,6 @@ function auditChanges(r){const b=r.before||{},a=r.after||{};
 const auditTable=rows=>table([{h:'الوقت',f:r=>dtTime(r.at)},{h:'المستخدم',f:r=>esc(r.user_name||'—')},{h:'العملية',f:r=>badge(lbl('AuditAction',r.action))},{h:'السجل',f:r=>esc(r.table_label||r.table_name)},{h:'التفاصيل',f:auditChanges}],rows,{emptyText:'لا توجد عمليات مسجلة'});
 const historyCard=rows=>card('سجل التعديلات',auditTable(rows),{pad:false})+'<p class="small muted" style="margin-top:8px">آخر 100 عملية على هذا الملف وكل ما يتبعه.</p>';
 /* ===== dashboard ===== */
-const undelivered=x=>sum(x.payments.filter(p=>!p.delivered),p=>p.amount);
 /* how each kind of "needs attention" item looks, and the tab it opens per file type */
 const ATTN={task:{ic:'check',tab:{case:'plan',office:'tasks'}},request:{ic:'gavel',tab:{}},
  upcoming_procedure:{ic:'alert',tab:{office:'overview'}},required:{ic:'clip',pre:'مطلوب تقديمه: ',tab:{case:'procedures',office:'papers'}},

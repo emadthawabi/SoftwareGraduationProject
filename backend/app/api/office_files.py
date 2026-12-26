@@ -36,6 +36,7 @@ from app.schemas.office_files import (
     OfficeFileUpdate,
 )
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
+from app.services.finance import fee_paid_by_matter
 from app.services.matter_people import principal_clients, principal_lawyers
 from app.services.matter_summary import next_tasks, paid_fee_totals, required_counts, task_counts
 
@@ -75,8 +76,10 @@ def computed_fields(db: Session, auth: AuthContext, ids: list[uuid.UUID]) -> dic
     tasks = task_counts(db, auth.office_id, ids, today)
     papers = required_counts(db, auth.office_id, ids)
     fees = paid_fee_totals(db, auth.office_id, ids)
+    paid = fee_paid_by_matter(db, auth.office_id, ids)
     return {i: {"principal_client": clients.get(i), "principal_lawyer": lawyers.get(i),
-                "next_action": actions.get(i), "paid_fees": fees[i], **tasks[i], **papers[i]} for i in ids}
+                "next_action": actions.get(i), "paid_fees": fees[i], "fee_paid": paid[i],
+                **tasks[i], **papers[i]} for i in ids}
 
 
 def file_out(row: Row, computed: dict[str, Any]) -> dict[str, Any]:
