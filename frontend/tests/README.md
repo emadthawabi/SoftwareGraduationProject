@@ -17,3 +17,7 @@ on the sidebar and top bar (the "جديد" menu).
 
 On the test database: `cd backend && .venv/bin/python -m pytest -q tests/test_frontend_smoke.py`
 It renders every page as an admin, then again as a lawyer, who must see «غير مسموح» on the admin pages.
+
+Screenshots (needs Firefox): `cd backend && SCREENSHOTS_DIR=/abs/dir .venv/bin/python -m pytest -q -s tests/test_frontend_screens.py`
+saves PNGs of the main pages to `/abs/dir/png`. They come from static HTML written by `render_smoke.mjs --snapshots DIR`
+(one file per route that renders; the route `login` is the login screen).

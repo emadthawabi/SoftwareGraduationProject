@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const FRONTEND = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -14,6 +14,7 @@ const { values: args } = parseArgs({ options: {
   base: { type: 'string' }, email: { type: 'string' }, password: { type: 'string' },
   routes: { type: 'string' }, 'routes-file': { type: 'string' },
   frontend: { type: 'string', default: FRONTEND },   // only for testing this script itself
+  snapshots: { type: 'string' },                     // folder for one static HTML file per route
 } });
 const routes = args['routes-file']
   ? JSON.parse(fs.readFileSync(args['routes-file'], 'utf8'))
@@ -21,7 +22,7 @@ const routes = args['routes-file']
 // a route is "#hash" or {route, expect, absent, nav_expect, nav_absent}: texts the page / sidebar must (not) show
 const items = routes.map(r => typeof r === 'string' ? { route: r } : r);
 if (!args.base || !args.email || !args.password) {
-  console.error('usage: render_smoke.mjs --base URL --email E --password P [--routes a,b | --routes-file f.json]');
+  console.error('usage: render_smoke.mjs --base URL --email E --password P [--routes a,b | --routes-file f.json] [--snapshots DIR]');
   process.exit(2);
 }
 const base = args.base.replace(/\/$/, '');
@@ -196,13 +197,17 @@ function missingHandlers(html) {
   return [...missing];
 }
 
+const isLogin = item => item.route === 'login';   // the login screen, not a "#hash" route
+const loginOnly = items.every(isLogin);
+
 async function boot() {
-  await login();
+  if (!loginOnly) await login();
   loadScripts();
   const ready = vm.runInContext('window.appReady', context);
   if (typeof ready?.then !== 'function') errors.push('window.appReady is not a Promise');
   else await withTimeout(ready, 'window.appReady');
   await settle();
+  if (loginOnly) return;
   if (document.querySelector('#app').innerHTML.includes('data-form="login"')) {
     errors.push('the login form is still shown after boot');
     return;
@@ -263,6 +268,40 @@ async function renderRoute(item) {
   return { problems: problemsIn(page.innerHTML, item), size: Buffer.byteLength(page.innerHTML) };
 }
 
+/* ----- static snapshots of what was rendered (for screenshots) ----- */
+function snapshotName(route) {
+  return route.replace(/#/g, '').replace(/@/g, '__').replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80);
+}
+
+// The fake DOM keeps one element per selector, so the shell, the sidebar and the page are put back together here.
+function writeSnapshot(route) {
+  let app = document.querySelector('#app').innerHTML;
+  if (route !== 'login') {
+    // function replacements: a "$" in the page must stay as it is
+    app = app.replace('<nav id="nav"></nav>', () => `<nav id="nav">${document.querySelector('#nav').innerHTML}</nav>`)
+      .replace('<main id="page"></main>', () => `<main id="page">${document.querySelector('#page').innerHTML}</main>`);
+  }
+  app = app.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '');
+  const css = pathToFileURL(path.resolve(args.frontend, 'css/style.css')).href;
+  fs.mkdirSync(args.snapshots, { recursive: true });
+  fs.writeFileSync(path.join(args.snapshots, snapshotName(route) + '.html'),
+    `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="${css}"></head>`
+    + `<body><div class="app" id="app">${app}</div></body></html>`);
+}
+
+// Logs the page out (on the screen only) and checks what is left in #app.
+async function renderLogin(item) {
+  errors = [];
+  try {
+    vm.runInContext('window.__renderError = undefined; showLogin()', context);
+    await settle();
+  } catch (e) {
+    errors.push(describe(e));
+  }
+  const html = document.querySelector('#app').innerHTML;
+  return { problems: problemsIn(html, item), size: Buffer.byteLength(html) };
+}
+
 async function main() {
   const failed = [];
   const fail = (route, problems) => {
@@ -277,11 +316,15 @@ async function main() {
   if (errors.length) {
     fail('boot', errors);   // no point rendering routes if the app did not start
   } else {
-    for (const item of items) {
+    // the login screen replaces the app, so it goes last
+    for (const item of [...items.filter(i => !isLogin(i)), ...items.filter(isLogin)]) {
       const { route } = item;
-      const { problems, size } = await renderRoute(item);
+      const { problems, size } = await (isLogin(item) ? renderLogin(item) : renderRoute(item));
       if (problems.length) fail(route, problems);
-      else console.log(`OK  ${route}  ${(size / 1024).toFixed(1)} kB`);
+      else {
+        console.log(`OK  ${route}  ${(size / 1024).toFixed(1)} kB`);
+        if (args.snapshots) writeSnapshot(route);
+      }
     }
   }
   console.log(JSON.stringify({ routes: items.length, failed }));

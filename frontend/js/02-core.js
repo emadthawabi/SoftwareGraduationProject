@@ -20,7 +20,9 @@ function toIso(date,time){const [y,mo,d]=date.split('-').map(Number),[h,mi]=(tim
  return new Date(ts).toISOString()}
 const daysTo=d=>Math.round((new Date(d+'T00:00:00')-new Date(today()+'T00:00:00'))/864e5);
 const rel=d=>{if(!d)return'';const n=daysTo(d);return n===0?'اليوم':n===1?'غداً':n===-1?'أمس':n>0?`بعد ${n} يوم`:`منذ ${-n} يوم`};
-const dt=d=>d?`<bdi class="num">${esc(d)}</bdi>`:'—';
+/* shows a YYYY-MM-DD date as DD/MM/YYYY (forms and the API keep YYYY-MM-DD) */
+const fmtDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?`${d.slice(8,10)}/${d.slice(5,7)}/${d.slice(0,4)}`:(d||'');
+const dt=d=>d?`<bdi class="num">${esc(fmtDate(d))}</bdi>`:'—';
 const dueTag=(due,done)=>{if(!due)return'<span class="muted">بلا موعد</span>';if(done)return dt(due);const n=daysTo(due);return `<span class="badge ${n<0?'bad':n<=3?'warn':''}">${dt(due)} · ${rel(due)}</span>`};
 const isLate=(due,done)=>!done&&due&&daysTo(due)<0;
 const badge=(t,k='')=>`<span class="badge ${k}">${esc(t)}</span>`;
