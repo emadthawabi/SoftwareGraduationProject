@@ -28,11 +28,12 @@ FORM.changePassword=async v=>{
 };
 ACT.openPassword=()=>{closeMenus();openDrawer('تغيير كلمة المرور','changePassword',PASSWORD_FIELDS,{})};
 ACT.logout=async()=>{try{await api('POST','/api/auth/logout')}catch(e){return fail(e)}showLogin()};
+ICONS.cash='M2 6h20v12H2z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M6 12h.01 M18 12h.01';
 const NAV=[
  {g:'',items:[['dashboard','لوحة التحكم','home']]},
  {g:'العمل القانوني',items:[['cases','القضايا','briefcase','open_cases'],['sessions','الجلسات','calendar','sessions_next_7_days'],['exec','القضايا التنفيذية','gavel','open_execs'],['office','ملفات المكتب','folder','open_office_files']]},
- {g:'العملاء والمالية',items:[['clients','العملاء','users','clients'],['invoices','الفواتير','receipt'],['expenses','المصاريف','wallet']]}];
-const NAVMAP={case:'cases',client:'clients'};
+ {g:'العملاء والمالية',items:[['clients','العملاء','users','clients'],['invoices','الفواتير','receipt'],['receipts','المقبوضات','cash'],['expenses','المصاريف','wallet']]}];
+const NAVMAP={case:'cases',client:'clients',invoice:'invoices',receipt:'receipts'};
 function buildShell(){
  SCREEN='';
  document.title=ME.office_name||'المكتب القانوني';
@@ -41,7 +42,7 @@ function buildShell(){
  <div class="gsearch">${icon('search')}<input id="gs" type="search" placeholder="بحث سريع: قضية، عميل، رقم دعوى، ملف..." autocomplete="off" data-input="gsearch"><div class="gresults" id="gresults" hidden></div></div>
  <div class="grow"></div><div class="menu"><button class="btn" data-act="toggleUser">${icon('users',16)} ${esc(ME.name)}</button><div class="menu-pop" id="usermenu" hidden>
  <button data-act="openPassword">${icon('edit',16)} تغيير كلمة المرور</button><button data-act="logout">${icon('x',16)} تسجيل الخروج</button></div></div><div class="menu"><button class="btn primary" data-act="toggleNew">${icon('plus',16)} جديد</button><div class="menu-pop" id="newmenu" hidden>
- ${[['newCase','قضية','briefcase'],['newSession','جلسة','calendar'],['newClient','عميل','users'],['newInvoice','فاتورة','receipt'],['newExec','ملف تنفيذي','gavel'],['newOffice','ملف مكتب','folder'],['newExpense','مصروف','wallet']].map(([a,l,i])=>`<button data-act="${a}">${icon(i,16)} ${l}</button>`).join('')}</div></div></header>
+ ${[['newCase','قضية','briefcase'],['newSession','جلسة','calendar'],['newClient','عميل','users'],['newInvoice','فاتورة','receipt'],['newReceipt','مقبوض','cash'],['newExec','ملف تنفيذي','gavel'],['newOffice','ملف مكتب','folder'],['newExpense','مصروف','wallet']].map(([a,l,i])=>`<button data-act="${a}">${icon(i,16)} ${l}</button>`).join('')}</div></div></header>
  <main id="page"></main></div>`;
 }
 let NAV_COUNTS={};

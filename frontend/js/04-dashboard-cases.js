@@ -1,12 +1,6 @@
 'use strict';
 /* ===== schemas ===== */
-const demoClientOpts=()=>db.clients.map(c=>[c.id,c.name]);  // for the pages that still use demo data
-const demoCaseOpts=none=>(none?[['','— بدون قضية —']]:[]).concat(db.cases.map(c=>[c.id,c.title]));
-const SCH={
- invoice:[{k:'clientId',l:'العميل',type:'select',opts:demoClientOpts,req:1},{k:'caseId',l:'القضية',type:'select',opts:()=>demoCaseOpts(1)},{k:'amount',l:'قيمة الفاتورة (₪)',type:'number',req:1},{k:'paid',l:'المبلغ المدفوع (₪)',type:'number'},{k:'date',l:'تاريخ الفاتورة',type:'date'}],
- officeExp:[{k:'cat',l:'التصنيف',type:'select',opts:OFFICE_CATS.map(c=>[c,c])},{k:'d',l:'التاريخ',type:'date',req:1},{k:'t',l:'البيان',req:1,full:1},{k:'amount',l:'المبلغ (₪)',type:'number',req:1}],
- caseExp:[{k:'caseId',l:'القضية',type:'select',opts:()=>demoCaseOpts(),req:1,full:1},{k:'d',l:'التاريخ',type:'date',req:1},{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'t',l:'البيان',req:1,full:1}]
-};
+const SCH={};  // drawer form schemas, filled below and by the other pages
 const numKeys=['clientId','caseId','fee','feePaid','courtFees','amount','paid','value'];
 const castForm=v=>{const o={...v};numKeys.forEach(k=>{if(k in o)o[k]=o[k]===''?(k==='caseId'?null:0):Number(o[k])});return o};
 /* ===== shared by the file pages (cases, enforcement files, office files) ===== */

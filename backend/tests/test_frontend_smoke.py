@@ -165,9 +165,57 @@ def seed_data(client):
     post(client, "/api/office-files", title="استشارة حول عقد توريد", internal_no="O-3", status="closed")
     archived = post(client, "/api/cases", title="نزاع عمالي – فصل تعسفي", internal_no="C-2", status="closed")
     post(client, f"/api/cases/{archived['id']}/archive")
-    return {"me": me, "person": person, "company": company, "case": case, "stage": stage, "invoice": invoice,
-            "exec": execution, "office": office_file, "case2": archived,
-            "exec2": exec2, "land": land}
+    ids = {"me": me, "person": person, "company": company, "case": case, "stage": stage, "invoice": invoice,
+           "exec": execution, "office": office_file, "case2": archived,
+           "exec2": exec2, "land": land}
+    ids.update(seed_money(client, ids))
+    return ids
+
+
+def seed_money(client, ids):
+    """Invoices in every state, receipts (one voided) and expenses on every kind of file."""
+    def day(n):
+        return (office_today() + timedelta(days=n)).isoformat()
+
+    person, case_id = ids["person"]["id"], ids["case"]["id"]
+    draft = post(client, "/api/invoices", matter_id=case_id, due_on=day(30), notes="مسودة للمراجعة",
+                 lines=[{"description": "أتعاب الاستئناف", "kind": "fees", "amount": "1500"},
+                        {"description": "رسوم المحكمة", "kind": "court_fees", "amount": "120.50"}])
+    paid = post(client, "/api/invoices", matter_id=ids["exec"]["id"], client_id=person,
+                lines=[{"description": "أتعاب التنفيذ", "kind": "fees", "amount": "300"}])
+    post(client, f"/api/invoices/{paid['id']}/issue", issued_on=day(-10))
+    cancelled = post(client, "/api/invoices", matter_id=case_id, lines=[{"description": "بند ملغى", "amount": "50"}])
+    post(client, f"/api/invoices/{cancelled['id']}/issue")
+    post(client, f"/api/invoices/{cancelled['id']}/cancel")
+    transfer = post(client, "/api/receipts", client_id=person, amount="300", method="transfer", reference="TR-77",
+                    allocations=[{"invoice_id": paid["id"]}])
+    response = client.post(f"/api/clients/{person}/attachments",
+                           files={"file": ("سند قبض.pdf", b"%PDF-1.4 receipt", "application/pdf")})
+    assert response.status_code == 201, response.text
+    installment = client.get(f"/api/matters/{case_id}/fee-installments").json()[0]
+    cheque = post(client, "/api/receipts", client_id=person, amount="700", method="cheque", reference="CH-1001",
+                  receipt_attachment_id=response.json()["id"],
+                  allocations=[{"fee_installment_id": installment["id"], "amount": "250"}])
+    voided = post(client, "/api/receipts", client_id=person, amount="100",
+                  allocations=[{"invoice_id": ids["invoice"]["id"], "amount": "100"}])
+    post(client, f"/api/receipts/{voided['id']}/void", reason="أُدخل مرتين")
+    category = post(client, "/api/lists", kind="expense_category", name="إيجار")
+    response = client.post("/api/attachments", files={"file": ("إيصال الإيجار.pdf", b"%PDF-1.4 voucher", "application/pdf")})
+    assert response.status_code == 201, response.text
+    post(client, "/api/expenses", description="إيجار المكتب", amount="1200", category_id=category["id"],
+         voucher_attachment_id=response.json()["id"])
+    post(client, "/api/expenses", description="رسوم طلب تنفيذ", amount="35", kind="paid_fee", matter_id=ids["exec"]["id"])
+    post(client, "/api/expenses", description="رسوم تسجيل شركة", amount="450", kind="paid_fee", matter_id=ids["office"]["id"])
+    return {"draft": draft, "paid": paid, "cancelled": cancelled, "transfer": transfer, "cheque": cheque, "voided": voided}
+
+
+def money_routes(ids):
+    """Invoices in each state (partial, draft, paid, cancelled), receipts (allocated, partly allocated, voided)."""
+    invoices = [ids[k]["id"] for k in ("invoice", "draft", "paid", "cancelled")]
+    receipts = [ids[k]["id"] for k in ("transfer", "cheque", "voided")]
+    person, company = ids["person"]["id"], ids["company"]["id"]
+    return ["#invoices", *[f"#invoice-{i}" for i in invoices], "#receipts", *[f"#receipt-{r}" for r in receipts],
+            "#expenses", "#expenses@matters", f"#client-{person}@receipts", f"#client-{company}@receipts"]
 
 
 def routes(ids):
@@ -186,7 +234,7 @@ def routes(ids):
                     *[f"#office-{f}@{t}" for f in (office_id, land_id) for t in office_tabs]]
     return ["#dashboard", "#clients", f"#client-{person}", f"#client-{person}@invoices", f"#client-{person}@exec",
             f"#client-{person}@office", f"#client-{person}@files", f"#client-{company}", *case_pages,
-            *exec_pages, *office_pages]
+            *exec_pages, *office_pages, *money_routes(ids)]
 
 
 def test_pages_render(admin_client):
@@ -207,3 +255,8 @@ def test_unknown_exec_page(admin_client):
 
 def test_unknown_office_page(admin_client):
     run_smoke(["#office-00000000-0000-0000-0000-000000000000"])
+
+
+def test_unknown_money_pages(admin_client):
+    run_smoke(["#invoice-00000000-0000-0000-0000-000000000000", "#receipt-00000000-0000-0000-0000-000000000000",
+               "#invoice-not-a-uuid"])
