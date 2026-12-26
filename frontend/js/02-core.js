@@ -97,7 +97,7 @@ async function api(method,path,options={}){
  throw e;
 }
 /* ===== ui state & routing ===== */
-const ui={tab:{},f:{cases:{q:'',status:'',stage:'',lawyer:'',type:''},clients:{q:''},sessions:{when:'upcoming',status:''},invoices:{status:''},exec:{status:''},office:{q:'',kind:'',lawyer:'',status:'open'},expenses:{tab:'office'}},nav:false};
+const ui={tab:{},f:{cases:{q:'',status:'',stage:'',lawyer:'',type:''},clients:{q:''},sessions:{when:'upcoming',status:''},invoices:{status:''},exec:{status:'',q:''},office:{q:'',kind:'',lawyer:'',status:'open'},expenses:{tab:'office'}},nav:false};
 const PAGES={},LIST={},ACT={},FORM={},CHG={},INP={},TABS_DEFAULT={case:'overview',exec:'procedures',office:'overview',client:'cases'};
 function route(){const h=(location.hash||'').replace(/^#/,'')||'dashboard';const i=h.indexOf('-'),r=i<0?h:h.slice(0,i),id=i<0?'':h.slice(i+1);return {r:PAGES[r]?r:'dashboard',id:id||null}}  // id stays a string (UUIDs contain dashes)
 function go(h){if(location.hash==='#'+h)renderPage();else location.hash=h}

@@ -40,6 +40,7 @@ def test_create_general(lawyer_client, db_session, seed):
     assert item["principal_client"]["id"] == person["id"]
     assert item["principal_lawyer"]["id"] == str(seed["lawyer"].id)
     assert item["tasks_total"] == 0 and item["papers_total"] == 0 and Decimal(item["paid_fees"]) == 0
+    assert Decimal(item["fee_paid"]) == 0
     tables = set(db_session.scalars(select(AuditLog.table_name).where(
         AuditLog.record_id == uuid.UUID(item["id"]), AuditLog.action == AuditAction.create)))
     assert tables == {"matters", "ofiles"}
@@ -99,6 +100,27 @@ def test_computed_fields(lawyer_client):
     assert got["overdue_tasks"] == 2
     assert (got["papers_received"], got["papers_total"]) == (1, 2)
     assert Decimal(got["paid_fees"]) == Decimal("550")
+
+
+def test_fee_paid(lawyer_client):
+    person = create_person(lawyer_client)
+    item = create(lawyer_client, COMPANY, client_id=person["id"])
+    other = create(lawyer_client, LAND)
+    loose = lawyer_client.post(f"/api/matters/{item['id']}/fee-installments", json={"amount": "1000"}).json()
+    response = lawyer_client.post("/api/receipts", json={"client_id": person["id"], "amount": "600",
+                                  "allocations": [{"fee_installment_id": loose["id"], "amount": "600"}]})
+    assert response.status_code == 201, response.text
+    receipt = response.json()
+    lawyer_client.post(f"/api/matters/{item['id']}/expenses",
+                       json={"description": "رسوم التسجيل", "amount": 100, "kind": "paid_fee"})
+    got = lawyer_client.get(f"/api/office-files/{item['id']}").json()
+    assert Decimal(got["fee_paid"]) == Decimal("600") and Decimal(got["paid_fees"]) == Decimal("100")
+    finance = lawyer_client.get(f"/api/matters/{item['id']}/finance").json()
+    assert Decimal(finance["fee_paid"]) == Decimal(got["fee_paid"])
+    listed = {x["id"]: Decimal(x["fee_paid"]) for x in lawyer_client.get("/api/office-files").json()}
+    assert listed == {item["id"]: Decimal("600"), other["id"]: Decimal("0")}
+    assert lawyer_client.post(f"/api/receipts/{receipt['id']}/void").status_code == 200
+    assert Decimal(lawyer_client.get(f"/api/office-files/{item['id']}").json()["fee_paid"]) == 0
 
 
 def test_list_filters_and_search(lawyer_client, seed):

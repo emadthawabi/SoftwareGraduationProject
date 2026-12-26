@@ -130,10 +130,44 @@ def seed_data(client):
     post(client, f"/api/matters/{case_id}/procedures", text="قيد الدعوى وتسجيلها", done_on=day(-30), stage_id=first)
     post(client, f"/api/matters/{case_id}/expenses", description="رسوم تبليغ", amount="40")
     post(client, f"/api/matters/{case_id}/fee-installments", amount="1000", due_on=day(-2))
+    exec_id, office_id = execution["id"], office_file["id"]
+    post(client, f"/api/execs/{exec_id}/debtors", name="شركة الأفق للتجارة", address="نابلس")
+    post(client, f"/api/matters/{exec_id}/procedures", text="تقديم طلب التنفيذ وفتح الملف", done_on=day(-20))
+    post(client, f"/api/matters/{exec_id}/tasks", text="طلب بيع الأموال المحجوزة", kind="request", due_on=day(5))
+    post(client, f"/api/matters/{exec_id}/lawyers", user_id=lawyer["id"], role="assistant")
+    response = client.patch(f"/api/execs/{exec_id}", json={"original_case_id": case_id, "original_case_no": "412/2026"})
+    assert response.status_code == 200, response.text
+    files = {"file": ("سند قبض.pdf", b"%PDF-1.4 receipt", "application/pdf")}
+    response = client.post(f"/api/matters/{exec_id}/attachments", files=files)
+    assert response.status_code == 201, response.text
+    post(client, f"/api/execs/{exec_id}/payments", amount="500", notes="الدفعة الثانية",
+         receipt_attachment_id=response.json()["id"])
+    post(client, f"/api/execs/{exec_id}/disbursements", amount="600", method="cash", handed_on=day(-1))
+    exec2 = post(client, "/api/execs", internal_no="E-2", exec_no="31/2026", status="closed")
+    post(client, f"/api/execs/{exec2['id']}/archive")
+    files = {"file": ("مذكرة.pdf", b"%PDF-1.4 work", "application/pdf")}
+    response = client.post(f"/api/matters/{office_id}/attachments", files=files)
+    assert response.status_code == 201, response.text
+    post(client, f"/api/matters/{office_id}/tasks", text="إعداد عقد التأسيس", status="done",
+         attachment_id=response.json()["id"], assignee_id=me["id"])
+    post(client, f"/api/matters/{office_id}/tasks", text="توقيع الشركاء", due_on=day(-1), assignee_id=lawyer["id"])
+    post(client, f"/api/matters/{office_id}/tasks", text="إيداع رأس المال", kind="upcoming_procedure", due_on=day(3))
+    post(client, f"/api/matters/{office_id}/required", text="سند إيداع رأس المال", due_on=day(4))
+    post(client, f"/api/matters/{office_id}/procedures", text="حجز الاسم التجاري", done_on=day(-10))
+    post(client, f"/api/matters/{office_id}/expenses", description="رسوم التسجيل", amount="450", kind="paid_fee")
+    installment = post(client, f"/api/matters/{office_id}/fee-installments", amount="500", due_on=day(10))
+    post(client, "/api/receipts", client_id=company["id"], amount="500",
+         allocations=[{"fee_installment_id": installment["id"], "amount": "500"}])
+    land = post(client, "/api/office-files", title="نقل ملكية أرض حوارة", internal_no="O-2", kind="land",
+                client_id=person["id"], lawyer_id=lawyer["id"],
+                land={"parcel_no": "45", "basin_no": "12", "area_name": "حوارة", "size": "1500",
+                      "registry_office": "دائرة تسجيل أراضي نابلس"})
+    post(client, "/api/office-files", title="استشارة حول عقد توريد", internal_no="O-3", status="closed")
     archived = post(client, "/api/cases", title="نزاع عمالي – فصل تعسفي", internal_no="C-2", status="closed")
     post(client, f"/api/cases/{archived['id']}/archive")
     return {"me": me, "person": person, "company": company, "case": case, "stage": stage, "invoice": invoice,
-            "exec": execution, "office": office_file, "case2": archived}
+            "exec": execution, "office": office_file, "case2": archived,
+            "exec2": exec2, "land": land}
 
 
 def routes(ids):
@@ -143,8 +177,16 @@ def routes(ids):
     tabs = ["stages", "sessions", "judgments", "deadlines", "procedures", "plan", "finance", "files", "history"]
     case_pages = ["#cases", f"#case-{case_id}", *[f"#case-{case_id}@{t}" for t in tabs],
                   f"#case-{ids['case2']['id']}", "#sessions"]
+    exec_id, office_id, land_id = ids["exec"]["id"], ids["office"]["id"], ids["land"]["id"]
+    exec_tabs = ["procedures", "payments", "handovers", "parties", "files", "history"]
+    office_tabs = ["overview", "tasks", "procedures", "papers", "fees", "files", "history"]
+    exec_pages = ["#exec", f"#exec-{exec_id}", *[f"#exec-{exec_id}@{t}" for t in exec_tabs],
+                  f"#exec-{ids['exec2']['id']}"]
+    office_pages = ["#office", *[f"#office-{f}" for f in (office_id, land_id)],
+                    *[f"#office-{f}@{t}" for f in (office_id, land_id) for t in office_tabs]]
     return ["#dashboard", "#clients", f"#client-{person}", f"#client-{person}@invoices", f"#client-{person}@exec",
-            f"#client-{person}@office", f"#client-{person}@files", f"#client-{company}", *case_pages]
+            f"#client-{person}@office", f"#client-{person}@files", f"#client-{company}", *case_pages,
+            *exec_pages, *office_pages]
 
 
 def test_pages_render(admin_client):
@@ -157,3 +199,11 @@ def test_unknown_client_page(admin_client):
 
 def test_unknown_case_page(admin_client):
     run_smoke(["#case-00000000-0000-0000-0000-000000000000"])
+
+
+def test_unknown_exec_page(admin_client):
+    run_smoke(["#exec-00000000-0000-0000-0000-000000000000"])
+
+
+def test_unknown_office_page(admin_client):
+    run_smoke(["#office-00000000-0000-0000-0000-000000000000"])

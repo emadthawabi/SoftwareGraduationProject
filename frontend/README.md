@@ -33,8 +33,8 @@ js/07-main.js                         Boot
   `data-change`/`data-input` -> `CHG`/`INP`. No inline JavaScript in templates.
 - **Forms:** schemas in `SCH` (04-dashboard-cases.js) drive the drawer forms; inline "quick add" forms use `inl()`.
 - **Sub-items of a file** (procedures, required items, tasks, expenses, instalments, opponents, judgments, deadlines)
-  have one entry each in `ITEM` and share `FORM.itemAdd/itemSave` and `ACT.itemEdit/itemDel/itemToggle`.
-  The demo pages still use `FORM.subAdd`, `ACT.subDel`, `ACT.subToggle`.
+  have one entry each in `ITEM` and share `FORM.itemAdd/itemSave` and `ACT.itemEdit/itemDel/itemToggle`
+  (used by cases, enforcement files and office files alike).
 - **Styling:** layout only, in grayscale (no colors, no shadows). All colors are variables in `:root` at the top of `css/style.css`, so a color scheme can be added later by editing those values.
 
 ## Add a page
