@@ -87,11 +87,17 @@ ACT.lawyerRole=d=>changePeople('PATCH',`/api/matters/${d.id}/lawyers/${d.user}`,
 ACT.removeMatterLawyer=d=>confirmRemove('إزالة هذا المحامي من الملف؟',`/api/matters/${d.id}/lawyers/${d.user}`);
 /* history of a file */
 const AUDIT_SKIP=new Set(['id','office_id','created_at','updated_at','created_by','updated_by','deleted_at','password_hash']);
-const auditVal=x=>x===null||x===undefined||x===''?'—':(typeof x==='object'?JSON.stringify(x):String(x)).slice(0,80);
+/* field names and fixed-list values in Arabic, from GET /api/meta "fields" (falls back to the raw name) */
+const auditField=(t,k)=>META.fields?.[t]?.[k];
+const auditKey=(t,k)=>auditField(t,k)?.label||k;
+const auditVal=(t,k,x)=>{if(x===null||x===undefined||x==='')return '—';
+ const e=auditField(t,k)?.enum;if(e&&typeof x==='string')return lbl(e,x);
+ if(typeof x==='boolean')return x?'نعم':'لا';
+ return (typeof x==='object'?JSON.stringify(x):String(x)).slice(0,80)};
 function auditChanges(r){const b=r.before||{},a=r.after||{};
  const keys=[...new Set([...Object.keys(b),...Object.keys(a)])].filter(k=>!AUDIT_SKIP.has(k)&&JSON.stringify(b[k])!==JSON.stringify(a[k]));
  if(!keys.length)return '<span class="faint">—</span>';
- const line=k=>`<div class="small"><bdi>${esc(k)}</bdi>: ${r.action==='update'?`<span class="muted">${esc(auditVal(b[k]))}</span> ← `:''}${esc(auditVal(r.action==='delete'?b[k]:a[k]))}</div>`;  // a deleted row has only "before"
+ const t=r.table_name,line=k=>`<div class="small"><bdi>${esc(auditKey(t,k))}</bdi>: ${r.action==='update'?`<span class="muted">${esc(auditVal(t,k,b[k]))}</span> ← `:''}${esc(auditVal(t,k,r.action==='delete'?b[k]:a[k]))}</div>`;  // a deleted row has only "before"
  return keys.slice(0,6).map(line).join('')+(keys.length>6?`<div class="small faint">و${keys.length-6} حقول أخرى</div>`:'')}
 const auditTable=(rows,extraCols=[])=>table([{h:'الوقت',f:r=>dtTime(r.at)},{h:'المستخدم',f:r=>esc(r.user_name||'—')},{h:'العملية',f:r=>badge(lbl('AuditAction',r.action))},{h:'السجل',f:r=>esc(r.table_label||r.table_name)},{h:'التفاصيل',f:auditChanges},...extraCols],rows,{emptyText:'لا توجد عمليات مسجلة'});
 const historyCard=rows=>card('سجل التعديلات',auditTable(rows),{pad:false})+'<p class="small muted" style="margin-top:8px">آخر 100 عملية على هذا الملف وكل ما يتبعه.</p>';

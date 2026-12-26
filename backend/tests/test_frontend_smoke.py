@@ -308,3 +308,11 @@ def test_unknown_office_page(admin_client):
 def test_unknown_money_pages(admin_client):
     run_smoke(["#invoice-00000000-0000-0000-0000-000000000000", "#receipt-00000000-0000-0000-0000-000000000000",
                "#invoice-not-a-uuid"])
+
+
+def test_history_shows_arabic_field_names(admin_client):
+    case = post(admin_client, "/api/cases", title="قضية السجل", internal_no="H-1", agreed_fee="4000")
+    response = admin_client.patch(f"/api/cases/{case['id']}", json={"agreed_fee": "5000", "status": "on_hold"})
+    assert response.status_code == 200, response.text
+    run_smoke([{"route": f"#case-{case['id']}@history", "expect": ["الأتعاب المتفق عليها", "معلقة"],
+                "absent": ["agreed_fee", "on_hold"]}])

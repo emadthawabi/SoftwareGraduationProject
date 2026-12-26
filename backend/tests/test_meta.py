@@ -4,6 +4,8 @@ import pkgutil
 import re
 
 import app.models
+from app.core.field_labels import FIELD_LABELS
+from app.db.base import Base
 from app.schemas.audit import TABLE_LABELS
 from app.schemas.dashboard import AttentionKind
 from app.schemas.finance import PaymentStatus
@@ -57,3 +59,21 @@ def test_audit_tables_are_the_tables_the_audit_log_accepts(lawyer_client, admin_
     for table in tables:
         assert ARABIC.search(table["label"]), table
         assert admin_client.get("/api/audit", params={"table": table["value"]}).status_code == 200
+
+
+def test_every_column_has_an_arabic_label():
+    assert set(FIELD_LABELS) == set(Base.metadata.tables)
+    for name, table in Base.metadata.tables.items():
+        assert set(FIELD_LABELS[name]) == set(table.columns.keys()), name
+        for column, label in FIELD_LABELS[name].items():
+            assert ARABIC.search(label), (name, column)
+
+
+def test_meta_fields(lawyer_client):
+    fields = lawyer_client.get("/api/meta").json()["fields"]
+    assert set(fields) == set(Base.metadata.tables)
+    assert fields["matters"]["agreed_fee"] == {"label": "الأتعاب المتفق عليها", "enum": None}
+    assert fields["matters"]["status"]["enum"] == "MatterStatus"
+    assert fields["s_exp"]["kind"]["enum"] == "ExpenseKind"
+    assert fields["receipts"]["method"]["enum"] == "PaymentMethod"
+    assert fields["clients"]["name"]["enum"] is None
