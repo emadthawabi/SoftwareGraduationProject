@@ -15,6 +15,16 @@ def test_scripts_and_styles_are_served(anon):
     assert style.status_code == 200 and style.headers["content-type"].startswith("text/css")
 
 
+def test_browsers_check_for_new_frontend_files(anon):
+    for url in ("/", "/js/02-core.js", "/css/style.css"):
+        first = anon.get(url)
+        assert first.headers["cache-control"] == "no-cache", url
+        again = anon.get(url, headers={"If-None-Match": first.headers["etag"]})
+        assert again.status_code == 304 and again.headers["cache-control"] == "no-cache", url
+    font = anon.get("/fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2")
+    assert font.status_code == 200 and "cache-control" not in font.headers
+
+
 def test_api_still_answers_json(anon):
     assert anon.get("/api/health").json() == {"status": "ok"}
     assert anon.get("/api/nope").status_code == 404

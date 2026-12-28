@@ -63,12 +63,19 @@ async def add_security_headers(request: Request, call_next):
 
 
 class FrontendFiles(StaticFiles):
-    """Serves the frontend, but not its tests or notes."""
+    """Serves the frontend, but not its tests or notes.
+
+    The browser may keep the files, but must ask each time whether they changed (a short 304 answer
+    if not), so an update shows without clearing the cache. The fonts never change: they are left out.
+    """
 
     async def get_response(self, path: str, scope):
         if path.split("/")[0] == "tests" or path.endswith(".md"):
             raise StarletteHTTPException(status_code=404)
-        return await super().get_response(path, scope)
+        response = await super().get_response(path, scope)
+        if path.split("/")[0] != "fonts":
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def rule_message(error: DBAPIError) -> str | None:

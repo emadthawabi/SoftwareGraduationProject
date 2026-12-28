@@ -30,11 +30,18 @@ FORM.itemAdd=async(v,d,f)=>{busy(f,true);
   if(d.kind)body.kind=d.kind;
   if(d.fileField&&v.file instanceof File&&v.file.size)body[d.fileField]=(await upload(`/api/matters/${d.matter}/attachments`,v.file)).id;
   await api('POST',ITEM[d.sub].add(d.id),{body});
-  toast('تمت الإضافة');closeOverlay();refresh();
+  say('تمت الإضافة');closeOverlay();refresh();
  }catch(e){fail(e)}
  finally{busy(f,false)}};
-ACT.itemDel=d=>confirmDlg('حذف هذا العنصر؟',async()=>{
- try{await api('DELETE',ITEM[d.sub].one(d.sid));toast('تم الحذف');dropCache('cases');refresh()}catch(e){fail(e)}});
+/* what a delete confirmation calls a sub-item */
+const on=date=>date?' بتاريخ '+fmtDate(date):'';
+const ITEM_NAMES={stages:x=>'مرحلة '+lbl('StageLevel',x.level),judgments:x=>lbl('JudgmentKind',x.kind)+on(x.issued_on),
+ deadlines:x=>lbl('DeadlineKind',x.kind)+on(x.due_on),installments:x=>'قسط '+money(x.amount)+on(x.due_on),
+ payments:x=>'دفعة '+money(x.amount)+on(x.paid_on),handovers:x=>'تسليم '+money(x.amount)+on(x.handed_on)};
+const itemName=(sub,x)=>x&&(ITEM_NAMES[sub]?ITEM_NAMES[sub](x):x.text||x.name||x.description);
+const delQuestion=(name,fallback='حذف هذا العنصر؟')=>name?`حذف «${name}»؟`:fallback;
+ACT.itemDel=d=>confirmDlg(delQuestion(itemName(d.sub,ROWS.get(d.sid))),async()=>{
+ try{await api('DELETE',ITEM[d.sub].one(d.sid));say('تم الحذف');dropCache('cases');refresh()}catch(e){fail(e)}});
 ACT.itemToggle=async(d,el)=>{
  try{await api('PATCH',ITEM[d.sub].one(d.sid),{body:ITEM[d.sub].toggle(el.checked)});refresh()}
  catch(e){el.checked=!el.checked;fail(e)}};
@@ -45,86 +52,117 @@ FORM.itemSave=async(v,d,f)=>{busy(f,true);
  try{
   const it=ITEM[d.sub];
   await api('PATCH',it.one(d.sid),{body:pick(clean(v),it.sch().map(x=>x.k))});
-  toast('تم الحفظ');closeOverlay();refresh();
+  say('تم الحفظ');closeOverlay();refresh();
  }catch(e){fail(e)}
  finally{busy(f,false)}};
 /* list renderers */
-const procList=rows=>rows.length?`<ul class="timeline">${rows.map(p=>`<li><span class="dot"></span><div class="grow"><div class="t">${esc(p.text)}</div><div class="small muted">${dt(p.done_on)}</div></div>${itemBtns('procedures',p.id)}</li>`).join('')}</ul>`:empty('لا توجد إجراءات مسجلة بعد','clock');
-const reqRow=r=>{const got=r.status==='received';return `<div class="check ${got?'done':''}"><input type="checkbox" ${got?'checked':''} data-act="itemToggle" data-sub="required" data-sid="${r.id}"><div class="grow"><div class="ttl">${esc(r.text)}</div><div class="small">${dueTag(r.due_on,got)}${r.received_on?' · استُلم '+dt(r.received_on):''}</div></div>${badge(lbl('RequiredItemStatus',r.status),got?'ok':'warn')}${itemBtns('required',r.id)}</div>`};
-const reqList=rows=>rows.length?`<div class="list">${rows.map(reqRow).join('')}</div>`:empty('لا توجد عناصر','check');
-const matterExpCols=[{h:'التاريخ',f:x=>dt(x.spent_on)},{h:'النوع',f:x=>badge(lbl('ExpenseKind',x.kind))},
- {h:'البيان',f:x=>`${esc(x.description)}<div class="small muted">${esc(x.category_name||'')}</div>`},
- {h:'المبلغ',f:x=>`<b>${money(x.amount)}</b>`},{h:'السند',f:x=>attLink(x.voucher_attachment_id,'السند')||'<span class="faint">—</span>'},
+const procList=rows=>rows.length?`<div class="list">${rows.map(p=>`<div class="row"><div class="grow"><div class="bold">${esc(p.text)}</div><div class="muted">${dt(p.done_on)}</div></div>${itemBtns('procedures',p.id)}</div>`).join('')}</div>`:empty('لا توجد إجراءات مسجلة بعد');
+/* the ticked box is the status */
+const checkRow=(sub,id,on,text,small,due='')=>`<div class="check ${on?'done':''}"><input type="checkbox" ${on?'checked':''} data-act="itemToggle" data-sub="${sub}" data-sid="${id}"><div class="grow"><div class="cell-title">${esc(text)}</div><div class="muted">${small}</div></div>${due}${itemBtns(sub,id)}</div>`;
+const reqRow=r=>{const got=r.status==='received';return checkRow('required',r.id,got,r.text,got&&r.received_on?'استُلم '+dt(r.received_on):'',`<div>${dueTag(r.due_on,got)}</div>`)};
+const reqList=rows=>rows.length?`<div class="list">${rows.map(reqRow).join('')}</div>`:empty('لا توجد عناصر');
+const matterExpCols=[{h:'التاريخ',f:x=>dt(x.spent_on)},{h:'النوع',f:x=>esc(lbl('ExpenseKind',x.kind))},
+ {h:'البيان',f:x=>`${esc(x.description)}<div class="muted">${esc(x.category_name||'')}</div>`},
+ {h:'المبلغ',cls:'n',f:x=>money(x.amount)},{h:'السند',f:x=>attLink(x.voucher_attachment_id,'السند')||dash},
  {h:'',f:x=>itemBtns('expenses',x.id)}];
-const INSTALLMENT_COLS=[{h:'المبلغ',f:x=>money(x.amount)},{h:'الاستحقاق',f:x=>dueTag(x.due_on,x.payment_status==='paid')},
- {h:'المسدَّد',f:x=>money(x.paid)},{h:'المتبقي',f:x=>money(x.remaining)},
- {h:'الحالة',f:x=>payBadge(x.payment_status)+(x.overdue?' '+badge('متأخر','bad'):'')},
- {h:'الفاتورة',f:x=>x.invoice_number?`<bdi class="num">${esc(x.invoice_number)}</bdi>`:'—'},{h:'',f:x=>itemBtns('installments',x.id)}];
+const INSTALLMENT_COLS=[{h:'المبلغ',cls:'n',f:x=>money(x.amount)},{h:'الاستحقاق',f:x=>dueTag(x.due_on,x.payment_status==='paid')},
+ {h:'المسدَّد',cls:'n',f:x=>money(x.paid)},{h:'المتبقي',cls:'n',f:x=>money(x.remaining)},
+ {h:'الحالة',f:x=>x.overdue?badge('متأخر','bad')+' '+esc(lbl('PaymentStatus',x.payment_status)):payBadge(x.payment_status)},
+ {h:'الفاتورة',f:x=>x.invoice_number?bdi(x.invoice_number):dash},{h:'',f:x=>itemBtns('installments',x.id)}];
 const installmentsCard=(matterId,rows)=>card('أقساط الأتعاب',table(INSTALLMENT_COLS,rows,{emptyText:'لا توجد أقساط'})+
  inl('itemAdd',[{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'due_on',l:'تاريخ الاستحقاق',type:'date'}],itemAttrs('installments',matterId),'إضافة قسط'),{pad:false});
 const INVOICE_COLS=[{h:'التاريخ',f:i=>dt(i.issued_on)},{h:'الرقم',f:i=>`<bdi class="num">${esc(i.number)}</bdi>`},
- {h:'القيمة',f:i=>money(i.total)},{h:'المسدَّد',f:i=>money(i.paid)},{h:'المتبقي',f:i=>money(i.remaining)},{h:'الحالة',f:i=>invoiceBadge(i)}];
+ {h:'القيمة',cls:'n',f:i=>money(i.total)},{h:'المسدَّد',cls:'n',f:i=>money(i.paid)},{h:'المتبقي',cls:'n',f:i=>money(i.remaining)},{h:'الحالة',f:i=>invoiceBadge(i)}];
 const invoiceTable=rows=>table(INVOICE_COLS,rows,{go:i=>'invoice-'+i.id,emptyText:'لا توجد فواتير'});
 /* clients and lawyers linked to a file */
-const clientLinkRow=(matterId,x)=>`<div class="row"><div class="grow"><a data-go="client-${x.client_id}">${esc(x.client_name)}</a></div>${x.is_principal?badge('رئيسي','info'):`<button class="btn ghost sm" data-act="principalClient" data-id="${matterId}" data-client="${x.client_id}">جعله الرئيسي</button>`}<button class="btn ghost icon" title="إزالة" data-act="removeMatterClient" data-id="${matterId}" data-client="${x.client_id}">${icon('trash',16)}</button></div>`;
-const lawyerLinkRow=(matterId,x)=>`<div class="row"><div class="grow">${esc(x.user_name)}</div>${badge(lbl('LawyerRole',x.role),x.role==='principal'?'info':'')}<button class="btn ghost sm" data-act="lawyerRole" data-id="${matterId}" data-user="${x.user_id}" data-role="${x.role}">تبديل الدور</button><button class="btn ghost icon" title="إزالة" data-act="removeMatterLawyer" data-id="${matterId}" data-user="${x.user_id}">${icon('trash',16)}</button></div>`;
-const linkCard=(title,rows,emptyText,form)=>card(title,`<div class="cb">${rows.length?`<div class="list">${rows.join('')}</div>`:empty(emptyText,'users')}</div>${form}`,{pad:false});
+const clientLinkRow=(matterId,x)=>`<div class="row"><div class="grow"><a class="bold" data-go="client-${x.client_id}">${esc(x.client_name)}</a><div class="muted">${x.is_principal?'رئيسي':'غير رئيسي'}</div></div>${x.is_principal?'':`<button class="btn ghost sm" data-act="principalClient" data-id="${matterId}" data-client="${x.client_id}">جعله الرئيسي</button>`}<button class="btn ghost icon" title="إزالة" data-act="removeMatterClient" data-id="${matterId}" data-client="${x.client_id}">${icon('trash',16)}</button></div>`;
+const lawyerLinkRow=(matterId,x)=>`<div class="row"><div class="grow"><span class="who bold">${esc(x.user_name)}</span><div class="muted">${esc(lbl('LawyerRole',x.role))}</div></div><button class="btn ghost sm" data-act="lawyerRole" data-id="${matterId}" data-user="${x.user_id}" data-role="${x.role}">${x.role==='principal'?'جعله مساعداً':'جعله رئيسياً'}</button><button class="btn ghost icon" title="إزالة" data-act="removeMatterLawyer" data-id="${matterId}" data-user="${x.user_id}">${icon('trash',16)}</button></div>`;
+const linkCard=(title,rows,emptyText,form)=>card(title,`<div class="cb">${rows.length?`<div class="list">${rows.join('')}</div>`:empty(emptyText)}</div>${form}`,{pad:false});
 const peopleCards=(matterId,clients,lawyers)=>
  linkCard('الموكلون',clients.map(x=>clientLinkRow(matterId,x)),'لا يوجد موكلون',
-  inl('addMatterClient',[{k:'client_id',l:'الموكل',type:'select',opts:()=>clientOpts('— اختر —'),req:1,wide:1},{k:'is_principal',l:'رئيسي؟',type:'select',opts:[['','لا'],['1','نعم']]}],`data-id="${matterId}"`,'ربط'))+
+  inl('addMatterClient',[{k:'client_id',l:'الموكل',type:'select',opts:()=>clientOpts('اختر'),req:1,wide:1},{k:'is_principal',l:'رئيسي؟',type:'select',opts:[['','لا'],['1','نعم']]}],`data-id="${matterId}"`,'ربط الموكل'))+
  linkCard('المحامون',lawyers.map(x=>lawyerLinkRow(matterId,x)),'لا يوجد محامون',
-  inl('addMatterLawyer',[{k:'user_id',l:'المحامي',type:'select',opts:()=>userOpts('— اختر —'),req:1,wide:1},{k:'role',l:'الدور',type:'select',opts:()=>opts('LawyerRole'),def:'assistant'}],`data-id="${matterId}"`,'إضافة'));
+  inl('addMatterLawyer',[{k:'user_id',l:'المحامي',type:'select',opts:()=>userOpts('اختر'),req:1,wide:1},{k:'role',l:'الدور',type:'select',opts:()=>opts('LawyerRole'),def:'assistant'}],`data-id="${matterId}"`,'إضافة المحامي'));
 /* one change to the people of a file: send it, say so, reload */
 async function changePeople(method,path,body,message,form){busy(form,true);
- try{await api(method,path,{body});toast(message);dropCache('cases');refresh()}catch(e){fail(e)}
+ try{await api(method,path,{body});say(message);dropCache('cases');refresh()}catch(e){fail(e)}
  finally{busy(form,false)}}
-const confirmRemove=(msg,path)=>confirmDlg(msg,()=>changePeople('DELETE',path,undefined,'تمت الإزالة'),{title:'تأكيد',btn:'إزالة'});
+const rowName=btn=>btn?.closest('.row')?.querySelector('.grow a,.who')?.textContent.trim()||'';
+const confirmRemove=(msg,path)=>confirmDlg(msg,()=>changePeople('DELETE',path,undefined,'تمت الإزالة'),{title:'إزالة من الملف',btn:'إزالة'});
 FORM.addMatterClient=(v,d,f)=>changePeople('POST',`/api/matters/${d.id}/clients`,{client_id:v.client_id,is_principal:v.is_principal==='1'},'تم ربط الموكل',f);
 ACT.principalClient=d=>changePeople('POST',`/api/matters/${d.id}/clients/${d.client}/principal`,undefined,'تم تعيين الموكل الرئيسي');
-ACT.removeMatterClient=d=>confirmRemove('إزالة هذا الموكل من الملف؟',`/api/matters/${d.id}/clients/${d.client}`);
+ACT.removeMatterClient=(d,btn)=>confirmRemove(`إزالة الموكل «${rowName(btn)}» من الملف؟`,`/api/matters/${d.id}/clients/${d.client}`);
 FORM.addMatterLawyer=(v,d,f)=>changePeople('POST',`/api/matters/${d.id}/lawyers`,{user_id:v.user_id,role:v.role},'تمت إضافة المحامي',f);
 ACT.lawyerRole=d=>changePeople('PATCH',`/api/matters/${d.id}/lawyers/${d.user}`,{role:d.role==='principal'?'assistant':'principal'},'تم تغيير الدور');
-ACT.removeMatterLawyer=d=>confirmRemove('إزالة هذا المحامي من الملف؟',`/api/matters/${d.id}/lawyers/${d.user}`);
+ACT.removeMatterLawyer=(d,btn)=>confirmRemove(`إزالة المحامي «${rowName(btn)}» من الملف؟`,`/api/matters/${d.id}/lawyers/${d.user}`);
 /* history of a file */
 const AUDIT_SKIP=new Set(['id','office_id','created_at','updated_at','created_by','updated_by','deleted_at','password_hash']);
 /* field names and fixed-list values in Arabic, from GET /api/meta "fields" (falls back to the raw name) */
 const auditField=(t,k)=>META.fields?.[t]?.[k];
 const auditKey=(t,k)=>auditField(t,k)?.label||k;
-const auditVal=(t,k,x)=>{if(x===null||x===undefined||x==='')return '—';
+const UUID_RE=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/* id -> name, from what is already loaded (users, clients, cases, the page's rows) and the log rows themselves */
+function auditNames(rows){
+ const names=new Map(),add=(id,name)=>{if(id&&name&&!names.has(String(id)))names.set(String(id),name)};
+ const label=x=>x.name||x.title||x.text||x.description||x.number;
+ for(const x of [...(CACHE.users||[]),...(CACHE.directory||[]),...(CACHE.clients||[]),...(CACHE.cases||[]),...ROWS.values()])add(x.id,label(x));
+ for(const r of rows){add(r.user_id,r.user_name);add(r.record_id,label({...r.before,...r.after}))}
+ return names;
+}
+/* the text of a value; null for an id whose name is not known */
+function auditVal(t,k,x,names){
+ if(x===null||x===undefined||x==='')return '—';
  const e=auditField(t,k)?.enum;if(e&&typeof x==='string')return lbl(e,x);
  if(typeof x==='boolean')return x?'نعم':'لا';
- return (typeof x==='object'?JSON.stringify(x):String(x)).slice(0,80)};
-function auditChanges(r){const b=r.before||{},a=r.after||{};
- const keys=[...new Set([...Object.keys(b),...Object.keys(a)])].filter(k=>!AUDIT_SKIP.has(k)&&JSON.stringify(b[k])!==JSON.stringify(a[k]));
- if(!keys.length)return '<span class="faint">—</span>';
- const t=r.table_name,line=k=>`<div class="small"><bdi>${esc(auditKey(t,k))}</bdi>: ${r.action==='update'?`<span class="muted">${esc(auditVal(t,k,b[k]))}</span> ← `:''}${esc(auditVal(t,k,r.action==='delete'?b[k]:a[k]))}</div>`;  // a deleted row has only "before"
- return keys.slice(0,6).map(line).join('')+(keys.length>6?`<div class="small faint">و${keys.length-6} حقول أخرى</div>`:'')}
-const auditTable=(rows,extraCols=[])=>table([{h:'الوقت',f:r=>dtTime(r.at)},{h:'المستخدم',f:r=>esc(r.user_name||'—')},{h:'العملية',f:r=>badge(lbl('AuditAction',r.action))},{h:'السجل',f:r=>esc(r.table_label||r.table_name)},{h:'التفاصيل',f:auditChanges},...extraCols],rows,{emptyText:'لا توجد عمليات مسجلة'});
-const historyCard=rows=>card('سجل التعديلات',auditTable(rows),{pad:false})+'<p class="small muted" style="margin-top:8px">آخر 100 عملية على هذا الملف وكل ما يتبعه.</p>';
+ if(typeof x==='string'){
+  if(UUID_RE.test(x))return names.get(x)?.slice(0,80)??null;
+  if(/^\d{4}-\d{2}-\d{2}$/.test(x))return fmtDate(x);
+  if(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(x)){const iso=/(Z|[+-]\d{2}:?\d{2})$/.test(x)?x:x+'Z';
+   return `\u2066${fmtDate(localDate(iso))} ${localTime(iso)}\u2069`}
+ }
+ return (typeof x==='object'?JSON.stringify(x):String(x)).slice(0,80);
+}
+function auditChanges(r,names){const b=r.before||{},a=r.after||{},t=r.table_name;
+ const only=r.action==='delete'?b:a;  // a deleted row has only "before"
+ const keys=[...new Set([...Object.keys(b),...Object.keys(a)])].filter(k=>!AUDIT_SKIP.has(k)&&JSON.stringify(b[k])!==JSON.stringify(a[k])
+  &&(r.action==='update'||auditVal(t,k,only[k],names)!==null));
+ if(!keys.length)return dash;
+ const change=k=>{
+  if(r.action!=='update')return esc(auditVal(t,k,only[k],names));
+  const old=auditVal(t,k,b[k],names),now=auditVal(t,k,a[k],names);
+  if(old===null&&now===null)return 'تغيّر';
+  return `<span class="muted">من</span> ${esc(old??'غير معروف')} <span class="muted">إلى</span> ${esc(now??'غير معروف')}`};
+ const line=k=>`<div><bdi>${esc(auditKey(t,k))}</bdi>: ${change(k)}</div>`;
+ return keys.slice(0,6).map(line).join('')+(keys.length>6?`<div class="muted">حقول أخرى: ${keys.length-6}</div>`:'')}
+const auditTable=(rows,extraCols=[],emptyText='لا توجد عمليات مسجلة')=>{const names=auditNames(rows);
+ return table([{h:'الوقت',f:r=>dtTime(r.at)},{h:'المستخدم',f:r=>esc(r.user_name||'—')},{h:'العملية',f:r=>esc(lbl('AuditAction',r.action))},{h:'السجل',f:r=>esc(r.table_label||r.table_name)},{h:'التفاصيل',f:r=>auditChanges(r,names)},...extraCols],rows,{emptyText})};
+const historyCard=rows=>card('سجل التعديلات',auditTable(rows),{pad:false})+'<p class="note">آخر 100 عملية على هذا الملف وكل ما يتبعه.</p>';
 /* ===== dashboard ===== */
-/* how each kind of "needs attention" item looks, and the tab it opens per file type */
-const ATTN={task:{ic:'check',tab:{case:'plan',office:'tasks'}},request:{ic:'gavel',tab:{}},
- upcoming_procedure:{ic:'alert',tab:{office:'overview'}},required:{ic:'clip',pre:'مطلوب تقديمه: ',tab:{case:'procedures',office:'papers'}},
- deadline:{ic:'clock',tab:{case:'deadlines'}},installment:{ic:'wallet',tab:{case:'finance',office:'fees'}},
- handover:{ic:'wallet',cls:'info',tab:{enforcement:'handovers'}}};
+/* the tab each kind of "needs attention" item opens, per file type */
+const ATTN_TAB={task:{case:'plan',office:'tasks'},upcoming_procedure:{office:'overview'},required:{case:'procedures',office:'papers'},
+ deadline:{case:'deadlines'},installment:{case:'finance',office:'fees'},handover:{enforcement:'handovers'}};
 function attnRow(a){
- const k=ATTN[a.kind],tab=k.tab[a.matter_type];
- const text=a.kind==='handover'?`${money(a.amount)} مقبوضة ولم تُسلَّم للموكل`:a.kind==='installment'?`${a.text} · ${money(a.amount)}`:(k.pre||'')+a.text;
- const sub=`${lbl('AttentionKind',a.kind)} · ${a.matter_title} (${a.internal_no})`+(a.assignee_name?` · ${a.assignee_name}`:'');
- return `<div class="attn" data-go="${matterGo(a.matter_type,a.matter_id)}" ${tab?`data-tab="${tab}"`:''}><div class="ic ${k.cls||(a.due_on&&daysTo(a.due_on)<0?'bad':'')}">${icon(k.ic,16)}</div><div class="grow"><div class="bold">${esc(text)}</div><div class="small muted">${esc(sub)}</div></div><div>${a.due_on?dueTag(a.due_on):''}</div></div>`}
-function dashStats(c){
- return `<div class="grid g5" style="margin-bottom:16px">${stat({l:'القضايا الجارية',v:c.open_cases,s:`${c.clients} عميل`,go:'cases'})}${stat({l:'جلسات خلال 7 أيام',v:c.sessions_next_7_days,s:c.nearest_session_at?'الأقرب: '+rel(localDate(c.nearest_session_at)):'لا جلسات قادمة',go:'sessions'})}${stat({l:'مهام متأخرة',v:c.overdue_tasks,s:'في الملفات المفتوحة',cls:c.overdue_tasks?'bad':'ok'})}${stat({l:'أتعاب مستحقة',v:money(c.fees_due),s:'فواتير صادرة غير مسددة',cls:num(c.fees_due)?'bad':'',go:'invoices'})}${stat({l:'مقبوض ولم يُسلَّم للموكل',v:money(c.exec_not_handed_over),s:'في القضايا التنفيذية',go:'exec'})}</div>`}
-const latestCases=rows=>table([{h:'القضية',f:c=>`<div class="cell-title">${esc(c.title)}</div><div class="small muted">${esc(c.principal_client?.name||'—')}</div>`},{h:'المرحلة',f:c=>c.current_stage?badge(lbl('StageLevel',c.current_stage.level)):'<span class="faint">—</span>'},{h:'الحالة',f:c=>statusBadge(c.status)}],rows,{go:c=>'case-'+c.id});
-const upcomingSessions=rows=>rows.length?`<div class="list">${rows.map(s=>`<div class="row top" data-go="case-${s.case_id}" style="cursor:pointer"><div class="grow"><div class="bold">${esc(s.case_title)}</div><div class="small muted">${s.court?esc(lbl('Court',s.court)):'—'} · <bdi class="num">${localTime(s.scheduled_at)}</bdi></div></div><div>${dueTag(localDate(s.scheduled_at))}</div></div>`).join('')}</div>`:empty('لا توجد جلسات قادمة','calendar');
+ const tab=ATTN_TAB[a.kind]?.[a.matter_type],kind=lbl('AttentionKind',a.kind);
+ const text=a.kind==='handover'?`${money(a.amount)} مقبوضة ولم تُسلَّم للموكل`:a.kind==='installment'?`${a.text}: ${money(a.amount)}`:a.text;
+ // the kind is left out when the first line already says it
+ const sub=[a.kind==='handover'||text.includes(kind)?'':kind,`${a.matter_title} (${a.internal_no})`,a.assignee_name].filter(Boolean).join('، ');
+ return `<div data-go="${matterGo(a.matter_type,a.matter_id)}" ${tab?`data-tab="${tab}"`:''}><div class="grow"><div class="bold">${esc(text)}</div><div class="muted">${esc(sub)}</div></div>${a.due_on?dueTag(a.due_on):''}</div>`}
+const dashStats=c=>strip([{l:'القضايا الجارية',v:c.open_cases,s:`العملاء: ${c.clients}`,go:'cases'},
+ {l:'جلسات خلال 7 أيام',v:c.sessions_next_7_days,s:c.nearest_session_at?'الأقرب '+rel(localDate(c.nearest_session_at)):'لا جلسات قادمة',go:'sessions'},
+ {l:'مهام متأخرة',v:c.overdue_tasks,s:'في الملفات المفتوحة',cls:c.overdue_tasks?'bad':''},
+ {l:'أتعاب مستحقة',v:money(c.fees_due),s:'فواتير صادرة غير مسددة',go:'invoices'},
+ {l:'مقبوض ولم يُسلَّم للموكل',v:money(c.exec_not_handed_over),s:'في القضايا التنفيذية',cls:num(c.exec_not_handed_over)?'warn':'',go:'exec'}],true);
+const latestCases=rows=>table([{h:'القضية',f:c=>`<div class="cell-title">${esc(c.title)}</div><div class="muted">${esc(c.principal_client?.name||'—')}</div>`},{h:'المرحلة',f:c=>c.current_stage?esc(lbl('StageLevel',c.current_stage.level)):dash},{h:'الحالة',f:c=>statusBadge(c.status)}],rows,{go:c=>'case-'+c.id,emptyText:'لا توجد قضايا بعد'});
+const upcomingSessions=rows=>rows.length?`<div class="rows">${rows.map(s=>`<div data-go="case-${s.case_id}"><div class="grow"><div class="bold">${esc(s.case_title)}</div><div class="muted">${s.court?esc(lbl('Court',s.court)):''}</div></div><div>${dueTag(localDate(s.scheduled_at))}<div class="muted"><bdi class="num">${localTime(s.scheduled_at)}</bdi></div></div></div>`).join('')}</div>`:empty('لا توجد جلسات قادمة');
 PAGES.dashboard=async()=>{
- const b=await api('GET','/api/dashboard'),at=b.attention.slice(0,8),m=b.money;
- return head({title:'لوحة التحكم',sub:'ما يحتاج انتباهك اليوم وملخص عمل المكتب'})+dashStats(b.cards)+
- `<div class="grid g23"><div class="stack">${card('يحتاج انتباهك',at.length?at.map(attnRow).join(''):empty('لا توجد عناصر عاجلة، كل شيء تحت السيطرة','check'),{pad:false})}
- ${card('أحدث القضايا',latestCases(b.latest_cases),{actions:'<a data-go="cases" class="small">عرض الكل</a>',pad:false})}</div>
- <div class="stack">${card('الجلسات القادمة',upcomingSessions(b.upcoming_sessions),{actions:'<a data-go="sessions" class="small">الجلسات</a>'})}
+ const b=await api('GET','/api/dashboard'),at=b.attention.slice(0,8),more=b.attention.length-at.length,m=b.money;
+ return head({title:'لوحة التحكم'})+dashStats(b.cards)+
+ `<div class="grid g23"><div class="stack">${card('يحتاج انتباهك',at.length?`<div class="rows">${at.map(attnRow).join('')}${more>0?`<div class="muted">عناصر أخرى غير معروضة: ${more}</div>`:''}</div>`:empty('لا توجد عناصر عاجلة'),{pad:false})}
+ ${card('أحدث القضايا',latestCases(b.latest_cases),{actions:'<a data-go="cases">كل القضايا</a>',pad:false})}</div>
+ <div class="stack">${card('الجلسات القادمة',upcomingSessions(b.upcoming_sessions),{actions:'<a data-go="sessions">كل الجلسات</a>',pad:false})}
  ${card('ملخص مالي',dl([['إجمالي الفواتير',money(m.invoiced)],['المحصّل',money(m.collected)],['المصاريف هذا الشهر',money(m.expenses_this_month)],['أتعاب ملفات المكتب غير المحصّلة',money(m.office_fees_uncollected)]]))}</div></div>`};
 /* ===== cases list ===== */
-Object.assign(ERR_DETAIL,{'Internal number already used':'رقم الملف في المكتب مستخدم من قبل','Case not found':'القضية غير موجودة',
+Object.assign(ERR_DETAIL,{'Internal number already used':'رقم الملف في المكتب مستخدم من قبل. اكتب رقماً آخر.','Case not found':'القضية غير موجودة',
  'Client already linked to this file':'الموكل مرتبط بهذا الملف من قبل','Lawyer already linked to this file':'المحامي مرتبط بهذا الملف من قبل',
  'Client not linked to this file':'الموكل غير مرتبط بهذا الملف','Lawyer not linked to this file':'المحامي غير مرتبط بهذا الملف',
  'closed_on cannot be before opened_on':'تاريخ الإغلاق قبل تاريخ الفتح','ended_on cannot be before started_on':'تاريخ انتهاء المرحلة قبل بدايتها',
@@ -138,26 +176,30 @@ Object.assign(ERR_DETAIL,{'Internal number already used':'رقم الملف في
 ERR_PATTERNS.push([/must be an active user of this office$/,()=>'المستخدم المختار غير موجود أو غير فعّال'],
  [/must be an attachment of the same file$/,()=>'الملف المرفق لا يخص هذا الملف'],[/must be a client of this (office|file)$/,()=>'الموكل المختار لا يخص هذا الملف']);
 const bdi=x=>`<bdi class="num">${esc(x||'—')}</bdi>`;
-const opponentNames=list=>list.map(o=>o.name).join('، ')||'—';
+const opponentNames=list=>list.map(o=>o.name).join('، ');
+/* "client against opponent", or the one that is known */
+const versus=(client,other)=>esc([client,other].filter(Boolean).join(' ضد '))||'—';
 const CASE_COLS=[
- {h:'القضية',f:c=>`<div class="cell-title">${esc(c.title)}</div><div class="small muted">${esc(c.principal_client?.name||'—')} · ضد ${esc(opponentNames(c.opponents))}</div>`},
- {h:'الأرقام',f:c=>`<div>المحكمة: ${bdi(c.current_stage?.case_no)}</div><div class="small muted">المكتب: ${bdi(c.internal_no)}</div>`},
- {h:'المرحلة',f:c=>{const s=c.current_stage;return s?badge(lbl('StageLevel',s.level))+(s.court?`<div class="small muted">${esc(lbl('Court',s.court))}</div>`:''):'<span class="faint">—</span>'}},
+ {h:'القضية',f:c=>`<div class="cell-title">${esc(c.title)}</div><div class="muted">${versus(c.principal_client?.name,opponentNames(c.opponents))}</div>`},
+ {h:'الأرقام',f:c=>`<div>المحكمة: ${bdi(c.current_stage?.case_no)}</div><div class="muted">المكتب: ${bdi(c.internal_no)}</div>`},
+ {h:'المرحلة',f:c=>{const s=c.current_stage;return s?esc(lbl('StageLevel',s.level))+(s.court?`<div class="muted">${esc(lbl('Court',s.court))}</div>`:''):dash}},
  {h:'المحامي',f:c=>esc(c.principal_lawyer?.name||'—'),cls:'hide-m'},
- {h:'الجلسة القادمة',f:c=>c.next_session?dueTag(localDate(c.next_session.scheduled_at)):'<span class="faint">—</span>',cls:'hide-m'},
+ {h:'الجلسة القادمة',f:c=>c.next_session?dueTag(localDate(c.next_session.scheduled_at)):dash,cls:'hide-m'},
  {h:'الحالة',f:c=>statusBadge(c.status)+' '+archivedBadge(c)}];
 LIST.cases=async()=>{const f=ui.f.cases,archived=f.status==='archived';
  let rows=await api('GET','/api/cases',{query:{q:f.q,status:archived?'':f.status,archived:archived?'true':'',case_type:f.type,lawyer_id:f.lawyer,limit:200}});
  if(f.stage)rows=rows.filter(c=>c.current_stage?.level===f.stage);  // the API has no stage filter
- keep(rows);return table(CASE_COLS,rows,{go:c=>'case-'+c.id,emptyText:'لا توجد قضايا مطابقة'})};
-const filterSelect=(page,key,options)=>`<select data-change="filter" data-p="${page}" data-key="${key}">${options.map(([v,l])=>`<option value="${esc(v)}" ${ui.f[page][key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
-const caseToolbar=()=>`<div class="toolbar"><input type="search" placeholder="ابحث بالعنوان أو رقم الدعوى أو الخصم أو الموكل..." value="${esc(ui.f.cases.q)}" data-input="filter" data-p="cases" data-key="q">
+ keep(rows);return table(CASE_COLS,rows,{go:c=>'case-'+c.id,emptyText:emptyList('لا توجد قضايا مطابقة','cases')})};
+const FILTER_NAMES={status:'الحالة',stage:'المرحلة',type:'نوع القضية',lawyer:'المحامي',client_id:'العميل',matter_id:'الملف',
+ method:'طريقة الدفع',unallocated:'التخصيص',category_id:'التصنيف',kind:'النوع'};
+const filterSelect=(page,key,options)=>`<select aria-label="${FILTER_NAMES[key]}" data-change="filter" data-p="${page}" data-key="${key}">${options.map(([v,l])=>`<option value="${esc(v)}" ${ui.f[page][key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+const caseToolbar=()=>`<div class="toolbar"><input type="search" placeholder="ابحث بالعنوان أو رقم الدعوى أو الخصم أو الموكل" value="${esc(ui.f.cases.q)}" data-input="filter" data-p="cases" data-key="q">
  ${filterSelect('cases','status',[...optsBlank('MatterStatus','كل الحالات'),['archived','المؤرشفة']])}
  ${filterSelect('cases','stage',optsBlank('StageLevel','كل المراحل'))}
  ${filterSelect('cases','type',optsBlank('CaseType','كل الأنواع'))}
  ${filterSelect('cases','lawyer',userOpts('كل المحامين'))}</div>`;
-PAGES.cases=async()=>{await Promise.all([loadDirectory(),loadCounts()]);const list=await LIST.cases();
- return head({title:'القضايا',sub:`${NAV_COUNTS.open_cases??0} قضية جارية`,actions:`<button class="btn primary" data-act="newCase">${icon('plus',16)} قضية جديدة</button>`})+
+PAGES.cases=async()=>{await loadDirectory();const list=await LIST.cases();
+ return head({title:'القضايا',actions:`<button class="btn primary" data-act="newCase">${icon('plus',16)} قضية جديدة</button>`})+
  `<section class="card">${caseToolbar()}<div id="list">${list}</div></section>`};
 INP.filter=(d,el)=>{ui.f[d.p][d.key]=el.value;refreshListSoon()};CHG.filter=(d,el)=>{ui.f[d.p][d.key]=el.value;refreshList()};
 /* ===== new / edit / archive / delete case ===== */
@@ -167,7 +209,7 @@ const CASE_STATUS_FIELD={k:'status',l:'الحالة',type:'select',opts:()=>opts
 const CASE_MONEY_FIELDS=[{k:'agreed_fee',l:'مبلغ الأتعاب (₪)',type:'number'},{k:'estimated_fees',l:'الرسوم المقدّرة (₪)',type:'number'},{k:'claim_value',l:'قيمة الدعوى (₪)',type:'number'},{k:'fees_payer',l:'من يدفع الرسوم',type:'select',opts:()=>optsBlank('FeesPayer')},{k:'notes',l:'ملاحظات',type:'textarea',full:1}];
 const CASE_NAME_FIELDS=[{k:'title',l:'عنوان القضية',req:1,full:1},{k:'internal_no',l:'رقم القضية في المكتب',req:1,ph:'مثال: م-2026/012'}];
 SCH.caseNew=[...CASE_NAME_FIELDS,
- {k:'client_id',l:'الموكل',type:'select',opts:()=>clientOpts('— اختر —'),req:1},{k:'opponent_name',l:'اسم الخصم'},
+ {k:'client_id',l:'الموكل',type:'select',opts:()=>clientOpts('اختر'),req:1},{k:'opponent_name',l:'اسم الخصم'},
  {k:'lawyer_id',l:'المحامي المسؤول',type:'select',opts:()=>userOpts()},CASE_TYPE_FIELD,
  {k:'level',l:'المرحلة الحالية',type:'select',opts:()=>opts('StageLevel'),req:1,def:'first_instance'},
  {k:'court',l:'المحكمة',type:'select',opts:()=>optsBlank('Court')},{k:'case_no',l:'رقم الدعوى في المحكمة'},
@@ -176,7 +218,7 @@ SCH.caseEdit=[...CASE_NAME_FIELDS,CASE_TYPE_FIELD,{k:'filed_on',l:'تاريخ ر
  {k:'opened_on',l:'تاريخ فتح الملف',type:'date'},{k:'closed_on',l:'تاريخ الإغلاق',type:'date'},{k:'close_reason',l:'سبب الإغلاق',full:1},...CASE_MONEY_FIELDS];
 ACT.newCase=async()=>{
  try{await Promise.all([loadClients(),loadDirectory()])}catch(e){return fail(e)}
- openDrawer('قضية جديدة','saveCase',SCH.caseNew,{status:'open',level:'first_instance',filed_on:today(),lawyer_id:ME.id})};
+ openDrawer('قضية جديدة','saveCase',SCH.caseNew,{status:'open',level:'first_instance',filed_on:today(),lawyer_id:ME.id},'',{btn:'إضافة القضية'})};
 ACT.editCase=d=>openDrawer('تعديل القضية','saveCase',SCH.caseEdit,ROWS.get(d.id),`data-id="${d.id}"`);
 const CASE_CREATE_KEYS=['title','internal_no','status','agreed_fee','notes','case_type','filed_on','claim_value','estimated_fees','fees_payer','client_id','lawyer_id'];
 /* the first stage and the opponent are separate records; a failure there keeps the case */
@@ -191,19 +233,19 @@ FORM.saveCase=async(v,d,f)=>{busy(f,true);
   const b=clean(v);
   if(d.id){
    await api('PATCH',`/api/cases/${d.id}`,{body:pick(b,SCH.caseEdit.map(x=>x.k))});
-   dropCache('cases');toast('تم حفظ التعديلات');closeOverlay();refresh();
+   dropCache('cases');say('تم حفظ التعديلات');closeOverlay();refresh();
   }else{
    const c=await api('POST','/api/cases',{body:pick(b,CASE_CREATE_KEYS)});
    await addFirstStage(c.id,b);
-   dropCache('cases');toast('تمت إضافة القضية');closeOverlay();go('case-'+c.id);
+   dropCache('cases');say('تمت إضافة القضية');closeOverlay();go('case-'+c.id);
   }
  }catch(e){fail(e)}
  finally{busy(f,false)}};
-ACT.archiveCase=d=>confirmDlg('أرشفة القضية؟ تبقى قابلة للقراءة ولا تظهر في القوائم.',async()=>{
- try{await api('POST',`/api/cases/${d.id}/archive`);dropCache('cases');toast('تمت أرشفة القضية');refresh()}catch(e){fail(e)}},
- {title:'تأكيد الأرشفة',btn:'أرشفة',cls:'primary'});
-ACT.delCase=d=>confirmDlg('سيتم حذف القضية وكل ما يتبعها. هل أنت متأكد؟',async()=>{
- try{await api('DELETE',`/api/cases/${d.id}`);dropCache('cases');toast('تم حذف القضية');go('cases')}catch(e){fail(e)}});
+ACT.archiveCase=d=>confirmDlg('تبقى القضية قابلة للقراءة ولا تظهر في القوائم.',async()=>{
+ try{await api('POST',`/api/cases/${d.id}/archive`);dropCache('cases');say('تمت أرشفة القضية');refresh()}catch(e){fail(e)}},
+ {title:'أرشفة القضية؟',btn:'أرشفة القضية',cls:'primary'});
+ACT.delCase=d=>confirmDlg(`سيتم حذف القضية «${ROWS.get(d.id)?.title||''}» وكل ما يتبعها.`,async()=>{
+ try{await api('DELETE',`/api/cases/${d.id}`);dropCache('cases');say('تم حذف القضية');go('cases')}catch(e){fail(e)}});
 /* ===== case detail: loading ===== */
 let caseJudgments=[];  // judgments of the open case, for the deadline drawers
 async function loadCase(id){
@@ -222,87 +264,80 @@ const CASE_EXTRA={
  stages:async d=>{const [mcl,mlw]=await Promise.all([api('GET',`/api/matters/${d.c.id}/clients`),api('GET',`/api/matters/${d.c.id}/lawyers`),loadClients()]);return {mcl,mlw}},
  judgments:async d=>({jud:await loadJudgments(d.stages)}),
  deadlines:async d=>{const [jud,dls]=await Promise.all([loadJudgments(d.stages),api('GET',`/api/matters/${d.c.id}/deadlines`)]);return {jud,dls}},
- history:async d=>({hist:await api('GET',`/api/matters/${d.c.id}/history`,{query:{limit:100}})}),
+ history:async d=>{const [hist]=await Promise.all([api('GET',`/api/matters/${d.c.id}/history`,{query:{limit:100}}),loadClients()]);return {hist}},
 };
 /* ===== case detail: tabs ===== */
-const stageTitle=st=>`${esc(lbl('StageLevel',st.level))}${st.court?' · '+esc(lbl('Court',st.court)):''}`;
+const stageTitle=st=>`${esc(lbl('StageLevel',st.level))}${st.court?'، '+esc(lbl('Court',st.court)):''}`;
 const nextSessionOf=d=>d.ses.find(s=>s.id===d.c.next_session?.id);
 const tasksDone=d=>d.tasks.filter(t=>t.status==='done').length;
+/* the strip above the tabs already shows the current number, court, lawyer and office number */
 function caseInfoCard(d){
  const c=d.c,cur=c.current_stage,first=d.stages.find(s=>s.level==='first_instance'),pc=c.principal_client;
- const later=cur&&cur.level!=='first_instance'&&cur.case_no?` <span class="muted">رقم الدعوى في هذه المرحلة:</span> ${bdi(cur.case_no)}`:'';
- return card('بيانات الدعوى',dl([['الموكل',pc?`<a data-go="client-${pc.id}">${esc(pc.name)}</a>`:''],['الخصم',esc(opponentNames(d.opps))],
-  ['رقم الدعوى في المحكمة',first?.case_no?bdi(first.case_no):''],['رقم القضية في المكتب',bdi(c.internal_no)],
-  ['المحكمة',cur?.court?esc(lbl('Court',cur.court)):''],['نوع القضية',c.case_type?esc(lbl('CaseType',c.case_type)):''],
-  ['المرحلة',cur?badge(lbl('StageLevel',cur.level))+later:''],['تاريخ رفع الدعوى',dt(c.filed_on)],['قيمة الدعوى',moneyOr(c.claim_value)],
-  ['من يدفع الرسوم',c.fees_payer?esc(lbl('FeesPayer',c.fees_payer)):''],['المحامي المسؤول',esc(c.principal_lawyer?.name||'')],['ملاحظات',esc(c.notes),1]]));
+ const firstNo=first?.case_no&&cur?.case_no&&first.case_no!==cur.case_no?[['رقم الدعوى الابتدائية',bdi(first.case_no)]]:[];
+ return card('بيانات الدعوى',dl([['الموكل',pc?`<a data-go="client-${pc.id}">${esc(pc.name)}</a>`:''],['الخصم',d.opps.length?esc(opponentNames(d.opps)):''],
+  ...firstNo,['نوع القضية',c.case_type?esc(lbl('CaseType',c.case_type)):''],
+  ['تاريخ رفع الدعوى',dt(c.filed_on)],['قيمة الدعوى',moneyOr(c.claim_value)],
+  ['من يدفع الرسوم',c.fees_payer?esc(lbl('FeesPayer',c.fees_payer)):''],['ملاحظات',esc(c.notes),1]]));
 }
-const textList=rows=>rows.map(r=>`<div>• ${esc(r.text)}</div>`).join('');
+const textList=rows=>`<ul class="plain">${rows.map(r=>`<li>${esc(r.text)}</li>`).join('')}</ul>`;
 function nextStepCard(d){
  const ns=nextSessionOf(d),missing=d.reqs.filter(r=>r.status!=='received'),late=d.tasks.filter(t=>t.status!=='done'&&isLate(t.due_on));
- const session=ns?`<div class="callout info"><h4>الجلسة القادمة</h4><div class="bold">${dt(localDate(ns.scheduled_at))} · <bdi class="num">${localTime(ns.scheduled_at)}</bdi> (${rel(localDate(ns.scheduled_at))})</div><div class="small">${esc(ns.notes||'')}</div></div>`:'<div class="callout"><h4>الجلسة القادمة</h4>لا توجد جلسة مجدولة</div>';
- return card('الخطوة التالية',`<div class="stack">${session}
- ${missing.length?`<div class="callout warn"><h4>بيّنات مطلوبة لم تُستكمل (${missing.length})</h4>${textList(missing.slice(0,3))}</div>`:''}${late.length?`<div class="callout warn"><h4>مهام متأخرة</h4>${textList(late)}</div>`:''}</div>`);
+ const when=ns&&localDate(ns.scheduled_at);
+ const session=ns?`<div>${dueTag(when)} <bdi class="num">${localTime(ns.scheduled_at)}</bdi></div><div class="muted">${esc(ns.notes||'')}</div>`:'<div class="muted">لا توجد جلسة مجدولة</div>';
+ return card('الخطوة التالية',`<div class="stack"><div><h3>الجلسة القادمة</h3>${session}</div>
+ ${late.length?`<div><h3>مهام متأخرة (${late.length})</h3>${textList(late)}</div>`:''}${missing.length?`<div><h3>بيّنات لم تُستكمل (${missing.length})</h3>${textList(missing.slice(0,3))}</div>`:''}</div>`);
 }
 function caseOverviewTab(d){
  const f=d.fin;
- const summary=card('الملخص المالي',dl([['الأتعاب',moneyOr(f.agreed_fee)],['المدفوع من الأتعاب',money(f.fee_paid)],['الرسوم المقدّرة',moneyOr(d.c.estimated_fees)],['المصاريف',money(f.expenses)],['المفوتر / المسدَّد',`${money(f.invoiced)} / ${money(f.invoice_paid)}`]]));
+ const summary=card('الملخص المالي',dl([['الأتعاب',moneyOr(f.agreed_fee)],['المدفوع من الأتعاب',money(f.fee_paid)],['الرسوم المقدّرة',moneyOr(d.c.estimated_fees)],['المصاريف',money(f.expenses)],['المفوتر',money(f.invoiced)],['المسدَّد من الفواتير',money(f.invoice_paid)]]));
  return `<div class="grid g23"><div class="stack">${caseInfoCard(d)}</div><div class="stack">${nextStepCard(d)}${summary}</div></div>`;
 }
 function stageCard(d,st){
- const info=dl([['رقم الدعوى',st.case_no?bdi(st.case_no):''],['تاريخ البدء',dt(st.started_on)],['تاريخ الانتهاء',dt(st.ended_on)],['الحالة',badge(lbl('StageStatus',st.status),st.status==='ongoing'?'info':'neutral')]]);
- const actions=`<button class="btn primary sm" data-act="newSession" data-stage="${st.id}" data-case="${d.c.id}">${icon('plus',14)} جلسة</button>${itemBtns('stages',st.id,'editStage')}`;
- return card(stageTitle(st),`${info}<div style="margin-top:12px">${sessionTable(d.ses.filter(s=>s.stage_id===st.id),{emptyText:'لا توجد جلسات في هذه المرحلة'})}</div>`,{actions});
+ const info=dl([['رقم الدعوى',st.case_no?bdi(st.case_no):''],['تاريخ البدء',dt(st.started_on)],['تاريخ الانتهاء',dt(st.ended_on)],['الحالة',esc(lbl('StageStatus',st.status))]]);
+ const actions=`<button class="btn sm" data-act="newSession" data-stage="${st.id}" data-case="${d.c.id}">${icon('plus',14)} جلسة جديدة</button>${itemBtns('stages',st.id,'editStage')}`;
+ return card(stageTitle(st),info+sessionTable(d.ses.filter(s=>s.stage_id===st.id),{stageCol:false,emptyText:'لا توجد جلسات في هذه المرحلة'}),{actions});
 }
-const oppRow=o=>`<div class="row"><div class="grow"><div class="bold">${esc(o.name)}</div><div class="small muted">${esc([o.address,o.notes].filter(Boolean).join(' · '))}</div></div>${itemBtns('opponents',o.id)}</div>`;
+const oppRow=o=>`<div class="row"><div class="grow"><div class="bold">${esc(o.name)}</div><div class="muted">${esc([o.address,o.notes].filter(Boolean).join('، ')||'بلا عنوان')}</div></div>${itemBtns('opponents',o.id)}</div>`;
 function caseStagesTab(d){
  const id=d.c.id,cur=d.c.current_stage;
- const opponents=linkCard('الخصوم',d.opps.map(oppRow),'لا يوجد خصوم',inl('itemAdd',[{k:'name',l:'اسم الخصم',req:1,wide:1},{k:'address',l:'العنوان'}],itemAttrs('opponents',id),'إضافة'));
- return `<div class="row between" style="margin-bottom:12px"><h3>مراحل الدعوى</h3><button class="btn primary sm" data-act="newStage" data-id="${id}" data-prev="${cur?.id||''}">${icon('plus',14)} مرحلة جديدة</button></div>
- <div class="stack">${d.stages.length?d.stages.map(st=>stageCard(d,st)).join(''):card('',empty('لا توجد مراحل. أضف المرحلة الأولى للدعوى.','scale'))}</div>
- <div class="grid g3" style="margin-top:16px">${opponents}${peopleCards(id,d.mcl,d.mlw)}</div>`;
+ const opponents=linkCard('الخصوم',d.opps.map(oppRow),'لا يوجد خصوم',inl('itemAdd',[{k:'name',l:'اسم الخصم',req:1,wide:1},{k:'address',l:'العنوان'}],itemAttrs('opponents',id),'إضافة خصم'));
+ return `<div class="row between gap-below"><h2 class="section-title">مراحل الدعوى</h2><button class="btn sm" data-act="newStage" data-id="${id}" data-prev="${cur?.id||''}">${icon('plus',14)} مرحلة جديدة</button></div>
+ <div class="stack">${d.stages.length?d.stages.map(st=>stageCard(d,st)).join(''):card('',empty('لا توجد مراحل. أضف المرحلة الأولى للدعوى.'))}</div>
+ <div class="grid g3 gap-above">${opponents}${peopleCards(id,d.mcl,d.mlw)}</div>`;
 }
-const caseSessionsTab=d=>card('جلسات القضية',sessionTable(d.ses,{emptyText:'لا توجد جلسات لهذه القضية'}),{pad:false,actions:`<button class="btn primary sm" data-act="newSession" data-case="${d.c.id}">${icon('plus',14)} جلسة جديدة</button>`});
-const JUD_COLS=[{h:'النوع',f:j=>badge(lbl('JudgmentKind',j.kind))},{h:'تاريخ الصدور',f:j=>dt(j.issued_on)},{h:'النتيجة',f:j=>esc(j.result||'—')},
- {h:'تاريخ التبليغ',f:j=>dt(j.notified_on)},{h:'النسخة',f:j=>attLink(j.copy_attachment_id,'النسخة')||'<span class="faint">—</span>'},{h:'',f:j=>itemBtns('judgments',j.id)}];
+const caseSessionsTab=d=>card('جلسات القضية',sessionTable(d.ses,{emptyText:'لا توجد جلسات لهذه القضية'}),{pad:false,actions:`<button class="btn sm" data-act="newSession" data-case="${d.c.id}">${icon('plus',14)} جلسة جديدة</button>`});
+const JUD_COLS=[{h:'النوع',f:j=>esc(lbl('JudgmentKind',j.kind))},{h:'تاريخ الصدور',f:j=>dt(j.issued_on)},{h:'النتيجة',f:j=>j.result?esc(j.result):dash},
+ {h:'تاريخ التبليغ',f:j=>dt(j.notified_on)},{h:'النسخة',f:j=>attLink(j.copy_attachment_id,'النسخة')||dash},{h:'',f:j=>itemBtns('judgments',j.id)}];
 function judgmentCard(d,st){
  const form=inl('itemAdd',[{k:'kind',l:'النوع',type:'select',opts:()=>opts('JudgmentKind'),req:1},{k:'issued_on',l:'تاريخ الصدور',type:'date',req:1,def:today()},{k:'result',l:'النتيجة / المنطوق',wide:1},{k:'notified_on',l:'تاريخ التبليغ',type:'date'},{k:'file',l:'نسخة الحكم (ملف)',type:'file',accept:'.pdf,image/*'}],
-  `${itemAttrs('judgments',st.id)} data-matter="${d.c.id}" data-file-field="copy_attachment_id"`,'إضافة');
+  `${itemAttrs('judgments',st.id)} data-matter="${d.c.id}" data-file-field="copy_attachment_id"`,'إضافة حكم أو قرار');
  return card(stageTitle(st),table(JUD_COLS,d.jud.filter(j=>j.stage_id===st.id),{emptyText:'لا توجد أحكام أو قرارات في هذه المرحلة'})+form,{pad:false});
 }
-const caseJudgmentsTab=d=>d.stages.length?`<div class="stack">${d.stages.map(st=>judgmentCard(d,st)).join('')}</div>`:card('',empty('أضف مرحلة أولاً من تبويب المراحل والأطراف','scale'));
-const DEADLINE_CLS={calculated:'warn',verified:'ok',closed:'neutral'};
+const caseJudgmentsTab=d=>d.stages.length?`<div class="stack">${d.stages.map(st=>judgmentCard(d,st)).join('')}</div>`:card('',empty('أضف مرحلة أولاً من تبويب المراحل والأطراف'));
+const DEADLINE_CLS={calculated:'warn'};
 const deadlineButtons=x=>x.status==='closed'?'':`<button class="btn ghost sm" data-act="verifyDeadline" data-id="${x.id}">اعتماد</button><button class="btn ghost sm" data-act="closeDeadline" data-id="${x.id}">إغلاق</button>`;
 const DL_COLS=[{h:'النوع',f:x=>esc(lbl('DeadlineKind',x.kind))},
- {h:'الحدث',f:x=>`${esc(x.trigger_event||'—')}<div class="small muted">${esc(x.affected_party||'')}</div>`},
- {h:'البداية',f:x=>`${dt(x.starts_on)}<div class="small muted">${x.duration_days?esc(x.duration_days)+' يوم':''}</div>`},
- {h:'الموعد',f:x=>`${dueTag(x.due_on,x.status==='closed')}<div class="small muted">${x.approved_on?'معتمد':x.calculated_on?'محسوب':''}</div>`},
- {h:'الحالة',f:x=>badge(lbl('DeadlineStatus',x.status),DEADLINE_CLS[x.status])},
+ {h:'الحدث',f:x=>`${x.trigger_event?esc(x.trigger_event):dash}<div class="muted">${esc(x.affected_party||'')}</div>`},
+ {h:'البداية',f:x=>`${dt(x.starts_on)}<div class="muted">${x.duration_days?daysText(num(x.duration_days)):''}</div>`},
+ {h:'الموعد',f:x=>`${dueTag(x.due_on,x.status==='closed')}<div class="muted">${x.approved_on?'معتمد':x.calculated_on?'محسوب':''}</div>`},
+ {h:'الحالة',f:x=>state(lbl('DeadlineStatus',x.status),DEADLINE_CLS[x.status])},
  {h:'الأساس القانوني',f:x=>esc(x.legal_basis||''),cls:'hide-m'},
  {h:'',f:x=>itemBtns('deadlines',x.id,'itemEdit',deadlineButtons(x))}];
-const caseDeadlinesTab=d=>card('المواعيد القانونية',table(DL_COLS,d.dls,{emptyText:'لا توجد مواعيد قانونية'}),{pad:false,actions:`<button class="btn primary sm" data-act="newDeadline" data-id="${d.c.id}">${icon('plus',14)} موعد جديد</button>`})+
- '<p class="small muted" style="margin-top:8px">يحسب النظام الموعد من تاريخ البدء والمدة، ويعتمده المحامي بزر «اعتماد».</p>';
-function caseProceduresTab(d){
- const id=d.c.id,stageChoices=[['','—'],...d.stages.map(s=>[s.id,stageLabel(s)])];
- const addProcedure=inl('itemAdd',[{k:'text',l:'الإجراء',req:1,wide:1},{k:'done_on',l:'التاريخ',type:'date',def:today(),req:1},{k:'stage_id',l:'المرحلة',type:'select',opts:stageChoices,def:d.c.current_stage?.id||''}],itemAttrs('procedures',id));
- const addRequired=inl('itemAdd',[{k:'text',l:'البيّنة / المستند',req:1,wide:1},{k:'due_on',l:'آخر موعد',type:'date'}],itemAttrs('required',id));
- return `<div class="grid g2"><div>${card('الإجراءات التي وصلت إليها الدعوى',procList(d.procs))}</div><div>${card('البيانات والبينات المطلوب تقديمها',reqList(d.reqs))}</div></div>
- <div class="grid g2" style="margin-top:16px">${card('إضافة إجراء',addProcedure,{pad:false})}${card('إضافة بينة مطلوبة',addRequired,{pad:false})}</div>`;
-}
-const taskRow=t=>{const done=t.status==='done';return `<div class="check ${done?'done':''}"><input type="checkbox" ${done?'checked':''} data-act="itemToggle" data-sub="tasks" data-sid="${t.id}"><div class="grow"><div class="ttl">${esc(t.text)}</div><div class="small muted">المسؤول: ${esc(userName(t.assignee_id))}</div></div><div>${dueTag(t.due_on,done)}</div>${itemBtns('tasks',t.id)}</div>`};
+const caseDeadlinesTab=d=>card('المواعيد القانونية',table(DL_COLS,d.dls,{emptyText:'لا توجد مواعيد قانونية'}),{pad:false,actions:`<button class="btn sm" data-act="newDeadline" data-id="${d.c.id}">${icon('plus',14)} موعد جديد</button>`})+
+ '<p class="note">يحسب النظام الموعد من تاريخ البدء والمدة، ويعتمده المحامي بزر «اعتماد».</p>';
+const caseProceduresTab=d=>`<div class="grid g2">${fileProcCard('الإجراءات',d.c.id,d.procs,[{k:'stage_id',l:'المرحلة',type:'select',opts:[['','غير محددة'],...d.stages.map(s=>[s.id,stageLabel(s)])],def:d.c.current_stage?.id||''}])}${requiredCard('البينات المطلوب تقديمها',d.c.id,d.reqs,'البيّنة / المستند','إضافة بيّنة')}</div>`;
+const taskRow=t=>{const done=t.status==='done';return checkRow('tasks',t.id,done,t.text,t.assignee_id?'المسؤول: '+esc(userName(t.assignee_id)):'',`<div>${dueTag(t.due_on,done)}</div>`)};
 function casePlanTab(d){
- const n=d.tasks.length;
- const form=inl('itemAdd',[{k:'text',l:'مهمة جديدة',req:1,wide:1},{k:'assignee_id',l:'المسؤول',type:'select',opts:()=>userOpts(),def:d.c.principal_lawyer?.id||''},{k:'due_on',l:'الموعد',type:'date'}],`${itemAttrs('tasks',d.c.id)} data-kind="work"`);
- return `<section class="card"><div class="ch"><h3>خطة العمل</h3><div style="width:200px">${progress(n?tasksDone(d)/n*100:0)}</div></div><div class="cb">${n?`<div class="list">${d.tasks.map(taskRow).join('')}</div>`:empty('لا توجد مهام في خطة العمل','check')}</div>${form}</section>`;
+ const form=inl('itemAdd',[{k:'text',l:'المهمة',req:1,wide:1},{k:'assignee_id',l:'المسؤول',type:'select',opts:()=>userOpts(),def:d.c.principal_lawyer?.id||''},{k:'due_on',l:'الموعد',type:'date'}],`${itemAttrs('tasks',d.c.id)} data-kind="work"`,'إضافة مهمة');
+ return card('خطة العمل',`<div class="cb">${d.tasks.length?`<div class="list">${d.tasks.map(taskRow).join('')}</div>`:empty('لا توجد مهام في خطة العمل')}</div>${form}`,{pad:false});
 }
-const stripItem=(l,v)=>`<div><div class="l">${l}</div><div class="v">${v}</div></div>`;
 function caseFinanceTab(d){
  const f=d.fin,id=d.c.id;
- const paidFees=num(f.paid_fees)>0?`<div class="small muted">رسوم مدفوعة ${money(f.paid_fees)}</div>`:'';
- const strip=`<div class="strip">${stripItem('الأتعاب',moneyOr(f.agreed_fee))}${stripItem('المدفوع من الأتعاب',money(f.fee_paid))}${stripItem('الرسوم المقدّرة',moneyOr(d.c.estimated_fees))}${stripItem('المصاريف',money(f.expenses)+paidFees)}${stripItem('الفواتير المسددة',`${money(f.invoice_paid)} / ${money(f.invoiced)}`)}</div>`;
- const addExpense=inl('itemAdd',[{k:'description',l:'بيان المصروف',req:1,wide:1},{k:'kind',l:'النوع',type:'select',opts:()=>opts('ExpenseKind'),def:'expense'},{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'spent_on',l:'التاريخ',type:'date',def:today()},{k:'file',l:'السند (اختياري)',type:'file',accept:'.pdf,image/*'}],`${itemAttrs('expenses',id)} data-matter="${id}" data-file-field="voucher_attachment_id"`);
- const newInvoice=`<button class="btn primary sm" data-act="newInvoice" data-matter="${id}">${icon('plus',14)} فاتورة جديدة</button>`;
- return strip+`<div class="stack">${card('مصاريف القضية',table(matterExpCols,d.exps,{emptyText:'لا توجد مصاريف مسجلة على هذه القضية'})+addExpense,{pad:false})}${installmentsCard(id,d.inst)}${card('فواتير القضية',invoiceTable(d.invs),{pad:false,actions:newInvoice})}</div>`;
+ const totals=strip([{l:'الأتعاب',v:moneyOr(f.agreed_fee)},{l:'المدفوع من الأتعاب',v:money(f.fee_paid)},{l:'الرسوم المقدّرة',v:moneyOr(d.c.estimated_fees)},
+  {l:'المصاريف',v:money(f.expenses),s:num(f.paid_fees)>0?`منها رسوم مدفوعة ${money(f.paid_fees)}`:''},{l:'المسدَّد من الفواتير',v:money(f.invoice_paid),s:`من أصل ${money(f.invoiced)}`}]);
+ const addExpense=inl('itemAdd',[{k:'description',l:'بيان المصروف',req:1,wide:1},{k:'kind',l:'النوع',type:'select',opts:()=>opts('ExpenseKind'),def:'expense'},{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'spent_on',l:'التاريخ',type:'date',def:today()},{k:'file',l:'السند (اختياري)',type:'file',accept:'.pdf,image/*'}],`${itemAttrs('expenses',id)} data-matter="${id}" data-file-field="voucher_attachment_id"`,'إضافة مصروف');
+ const newInvoice=`<button class="btn sm" data-act="newInvoice" data-matter="${id}">${icon('plus',14)} فاتورة جديدة</button>`;
+ return totals+`<div class="stack">${card('مصاريف القضية',table(matterExpCols,d.exps,{emptyText:'لا توجد مصاريف مسجلة على هذه القضية'})+addExpense,{pad:false})}${installmentsCard(id,d.inst)}${card('فواتير القضية',invoiceTable(d.invs),{pad:false,actions:newInvoice})}</div>`;
 }
 const CASE_BODY={overview:caseOverviewTab,stages:caseStagesTab,sessions:caseSessionsTab,judgments:caseJudgmentsTab,deadlines:caseDeadlinesTab,
  procedures:caseProceduresTab,plan:casePlanTab,finance:caseFinanceTab,
@@ -310,13 +345,14 @@ const CASE_BODY={overview:caseOverviewTab,stages:caseStagesTab,sessions:caseSess
  history:d=>historyCard(d.hist)};
 function caseHead(d){
  const c=d.c,cur=c.current_stage,btn=(act,cls,label)=>`<button class="btn ${cls}" data-act="${act}" data-id="${c.id}">${label}</button>`;
- return head({crumbs:[{t:'القضايا',go:'cases'},{t:c.title}],title:esc(c.title),
-  sub:`${statusBadge(c.status)} ${cur?badge(lbl('StageLevel',cur.level)):''} ${archivedBadge(c)} <span class="muted">· ${esc(c.principal_client?.name||'—')} ضد ${esc(opponentNames(d.opps))}</span>`,
+ return head({parent:['القضايا','cases'],title:esc(c.title),
+  sub:[statusBadge(c.status),archivedBadge(c),cur&&`المرحلة: ${esc(lbl('StageLevel',cur.level))}`,versus(c.principal_client?.name,opponentNames(d.opps))],
   actions:btn('editCase','',icon('edit',16)+' تعديل')+(c.archived_at?'':btn('archiveCase','','أرشفة'))+btn('delCase','danger',icon('trash',16)+' حذف')});
 }
 function caseStrip(d){
  const c=d.c,cur=c.current_stage,first=d.stages.find(s=>s.level==='first_instance'),ns=nextSessionOf(d);
- return `<div class="strip">${stripItem('رقم الدعوى (المحكمة)',bdi(cur?.case_no||first?.case_no))}${stripItem('رقم القضية (المكتب)',bdi(c.internal_no))}${stripItem('المحكمة',cur?.court?esc(lbl('Court',cur.court)):'—')}${stripItem('المحامي',esc(c.principal_lawyer?.name||'—'))}${stripItem('الجلسة القادمة',ns?dt(localDate(ns.scheduled_at)):'—')}</div>`;
+ return strip([{l:'رقم الدعوى (المحكمة)',v:bdi(cur?.case_no||first?.case_no)},{l:'رقم القضية (المكتب)',v:bdi(c.internal_no)},{l:'المحكمة',v:cur?.court?esc(lbl('Court',cur.court)):dash},
+  {l:'المحامي',v:c.principal_lawyer?esc(c.principal_lawyer.name):dash},{l:'الجلسة القادمة',v:ns?dt(localDate(ns.scheduled_at)):dash}]);
 }
 const caseTabs=(d,tab)=>tabsBar('case',[['overview','نظرة عامة'],['stages','المراحل والأطراف',d.stages.length],['sessions','الجلسات',d.ses.length],['judgments','الأحكام'],['deadlines','المواعيد القانونية'],['procedures','الإجراءات والبينات',d.procs.length],['plan','خطة العمل',`${tasksDone(d)}/${d.tasks.length}`],['finance','المالية'],['files','المرفقات',d.atts.length],['history','السجل']],tab);
 PAGES.case=async id=>{
@@ -336,7 +372,7 @@ const NEXT_LEVEL={first_instance:'appeal',appeal:'cassation'};
 ACT.newStage=d=>{
  const fields=SCH.stage.concat(d.prev?[{k:'end_previous',l:'إنهاء المرحلة الحالية',type:'select',opts:[['1','نعم'],['','لا']]}]:[]);
  const level=NEXT_LEVEL[ROWS.get(d.prev)?.level]||'first_instance';
- openDrawer('مرحلة جديدة','saveStage',fields,{level,status:'ongoing',started_on:today(),end_previous:'1'},`data-case="${d.id}" data-prev="${d.prev}"`)};
+ openDrawer('مرحلة جديدة','saveStage',fields,{level,status:'ongoing',started_on:today(),end_previous:'1'},`data-case="${d.id}" data-prev="${d.prev}"`,{btn:'إضافة المرحلة'})};
 ACT.editStage=d=>openDrawer('تعديل المرحلة','saveStage',SCH.stage,ROWS.get(d.id),`data-id="${d.id}"`);
 FORM.saveStage=async(v,d,f)=>{busy(f,true);
  try{
@@ -346,24 +382,24 @@ FORM.saveStage=async(v,d,f)=>{busy(f,true);
    await api('POST',`/api/cases/${d.case}/stages`,{body:{...b,previous_stage_id:d.prev||null}});
    if(d.prev&&v.end_previous==='1')await api('PATCH',`/api/stages/${d.prev}`,{body:{status:'ended',ended_on:b.started_on||today()}});
   }
-  dropCache('cases');toast('تم حفظ المرحلة');closeOverlay();refresh();
+  dropCache('cases');say('تم حفظ المرحلة');closeOverlay();refresh();
  }catch(e){fail(e)}
  finally{busy(f,false)}};
 /* ===== legal deadlines ===== */
 function deadlineFields(){
- const judgments=()=>[['','—'],...caseJudgments.map(j=>[j.id,`${lbl('JudgmentKind',j.kind)} ${j.issued_on}`])];
+ const judgments=()=>[['','غير محدد'],...caseJudgments.map(j=>[j.id,`${lbl('JudgmentKind',j.kind)} ${fmtDate(j.issued_on)}`])];
  return [{k:'kind',l:'النوع',type:'select',opts:()=>opts('DeadlineKind'),req:1},{k:'judgment_id',l:'الحكم المرتبط',type:'select',opts:judgments},
   {k:'trigger_event',l:'الحدث المُنشئ للموعد',full:1,ph:'مثال: تبليغ الحكم'},{k:'affected_party',l:'الطرف المعني'},{k:'starts_on',l:'تاريخ البدء',type:'date'},
   {k:'duration_days',l:'المدة بالأيام',type:'number'},{k:'legal_basis',l:'الأساس القانوني',type:'textarea',full:1}];
 }
-ACT.newDeadline=d=>openDrawer('موعد قانوني جديد','itemAdd',deadlineFields(),{kind:'appeal'},itemAttrs('deadlines',d.id));
+ACT.newDeadline=d=>openDrawer('موعد قانوني جديد','itemAdd',deadlineFields(),{kind:'appeal'},itemAttrs('deadlines',d.id),{btn:'إضافة الموعد'});
 ACT.verifyDeadline=d=>openDrawer('اعتماد الموعد','verifyDeadline',[{k:'approved_on',l:'التاريخ المعتمد',type:'date',req:1},{k:'change_reason',l:'سبب التغيير (إذا اختلف عن المحسوب)',type:'textarea',full:1}],
- {approved_on:ROWS.get(d.id).calculated_on||today()},`data-id="${d.id}"`);
+ {approved_on:ROWS.get(d.id).calculated_on||today()},`data-id="${d.id}"`,{btn:'اعتماد الموعد'});
 FORM.verifyDeadline=async(v,d,f)=>{busy(f,true);
- try{await api('POST',`/api/deadlines/${d.id}/verify`,{body:{approved_on:v.approved_on,change_reason:v.change_reason.trim()||null}});toast('تم اعتماد الموعد');closeOverlay();refresh()}
+ try{await api('POST',`/api/deadlines/${d.id}/verify`,{body:{approved_on:v.approved_on,change_reason:v.change_reason.trim()||null}});say('تم اعتماد الموعد');closeOverlay();refresh()}
  catch(e){fail(e)}
  finally{busy(f,false)}};
-ACT.closeDeadline=d=>confirmDlg('إغلاق هذا الموعد؟',async()=>{
- try{await api('PATCH',`/api/deadlines/${d.id}`,{body:{status:'closed'}});toast('تم إغلاق الموعد');refresh()}catch(e){fail(e)}},
- {title:'تأكيد',btn:'إغلاق',cls:'primary'});
+ACT.closeDeadline=d=>confirmDlg('لا يمكن اعتماد الموعد بعد إغلاقه.',async()=>{
+ try{await api('PATCH',`/api/deadlines/${d.id}`,{body:{status:'closed'}});say('تم إغلاق الموعد');refresh()}catch(e){fail(e)}},
+ {title:'إغلاق الموعد؟',btn:'إغلاق الموعد',cls:'primary'});
 
