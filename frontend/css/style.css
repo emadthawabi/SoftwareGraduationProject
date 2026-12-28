@@ -374,7 +374,8 @@ a.cell-title{color:var(--text)}
   .overlay.show~#toasts{inset-inline:14px;top:12px;bottom:auto}  /* the drawer fills the screen: keep its buttons free */
 }
 @media(max-width:560px){
-  .strip{grid-template-columns:1fr 1fr}
+  .strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .strip .badge,.strip .due{white-space:normal;border-radius:var(--radius-sm)}  /* a long due date takes two lines */
   .strip.big .v{font-size:var(--fs-l)}
   .topbar .uname{display:none}            /* the button keeps its icon and aria-label */
 }
