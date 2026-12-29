@@ -99,6 +99,10 @@ they are in the الإدارة sidebar group, and anyone else gets a «غير م
   `BroadcastChannel` for the other tabs).
 - `tests/render_smoke.mjs` renders pages in Node against a running backend (see `tests/README.md`).
 
+## Forms in an empty or read-only office
+- A form that needs a client uses `clientFields()` and `clientFor()`: «عميل جديد» is one of its choices. A form that needs a case or another file calls `needFirst()`.
+- A read-only office (`ME.read_only`) keeps only the page buttons in `LOOKING` (02-core.js). A new button that changes nothing must be added there.
+
 ## Known limits of this build
 - Lists show 100 rows and a «عرض المزيد» button; selects load every row, 200 per request.
 - The «غير مسموح» page is only a convenience: the API is what enforces admin rights.

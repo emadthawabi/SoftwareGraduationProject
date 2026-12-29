@@ -23,6 +23,8 @@ def choose_database_url() -> str:
 
 
 os.environ["DATABASE_URL"] = choose_database_url()
+# .env holds the real database's own logins for the app and the owner pages: the tests must not use them.
+os.environ["APP_DATABASE_URL"] = os.environ["PLATFORM_DATABASE_URL"] = ""
 os.environ["PGOPTIONS"] = "-c lock_timeout=15s"  # PostgreSQL: a test that waits for its own lock fails instead of hanging
 os.environ["JWT_SECRET"] = "test-secret-not-used-in-production-000000"
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="legal_office_storage_")
@@ -39,6 +41,17 @@ def quick_password_hashes():
     from app.core import security
 
     security._hasher = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def only_the_test_database():
+    """Stops the whole run if any connection of the app points at another database."""
+    from app.db.session import engine, owner_engine
+    from app.platform.db import platform_engine
+
+    for used in (engine, owner_engine, platform_engine):
+        if used.url.render_as_string(hide_password=False) != os.environ["DATABASE_URL"]:
+            pytest.exit("Refusing to run: the app is not connected to the test database", returncode=3)
 
 
 PASSWORD = "Correct-horse-1"

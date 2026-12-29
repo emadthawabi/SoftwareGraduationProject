@@ -183,6 +183,8 @@ async function api(method,path,options={}){
  if(res.ok)return data;
  const e=new ApiError(res.status,data?.detail);
  if(res.status===403&&e.detail==='Password change required'){e.handled=true;showChangePassword()}
+ // it became read-only while the page was open: show the notice and take the buttons away
+ if(e.detail==='The office is read-only'&&ME&&!ME.read_only){ME.read_only=true;refreshShell()}
  throw e;
 }
 /* ===== ui state & routing ===== */
@@ -273,7 +275,7 @@ const table=(cols,rows,{go:g,group,rowCls,emptyText='لا توجد بيانات'
 const rowBtns=(editAct,delAct,id,extra='')=>`<div class="rowact">${extra}${editAct?`<button class="btn ghost icon" title="تعديل" aria-label="تعديل" data-act="${editAct}" data-id="${esc(id)}">${icon('edit',16)}</button>`:''}${delAct?`<button class="btn ghost icon" title="حذف" aria-label="حذف" data-act="${delAct}" data-id="${esc(id)}">${icon('trash',16)}</button>`:''}</div>`;
 const dl=items=>`<dl class="dl">${items.map(([l,v,full])=>`<div class="${full?'full':''}"><dt>${l}</dt><dd>${v===''||v==null?dash:v}</dd></div>`).join('')}</dl>`;
 /* form fields */
-function fld(f,v={}){const val=v[f.k]??f.def??'';let ctl;const req=f.req?'required':'';
+function fld(f,v={}){const val=v[f.k]??(typeof f.def==='function'?f.def():f.def)??'';let ctl;const off=f.off?.(v),req=(f.req?'required':'')+(off?' disabled':'');
  if(f.type==='select'){let o=typeof f.opts==='function'?f.opts():f.opts;
   // keep a saved value that is no longer offered (e.g. a deactivated lawyer), so saving does not clear it
   if(val!==''&&val!=null&&!o.some(([a])=>String(a)===String(val)))o=[...o,[val,'(غير متاح حالياً)']];
@@ -281,10 +283,10 @@ function fld(f,v={}){const val=v[f.k]??f.def??'';let ctl;const req=f.req?'requir
  else if(f.type==='textarea')ctl=`<textarea name="${f.k}" placeholder="${esc(f.ph||'')}">${esc(val)}</textarea>`;
  else if(f.type==='file')ctl=`<span class="filepick"><span class="btn sm filebtn">${icon('upload',14)} اختيار ملف<input name="${f.k}" type="file" aria-label="${esc(f.l)}" ${f.accept?`accept="${esc(f.accept)}"`:''} ${req}></span><span class="filename">لم يُختر ملف</span></span>`;
  else ctl=`<input name="${f.k}" type="${f.type||'text'}" value="${esc(val)}" ${f.ac?`autocomplete="${f.ac}"`:''} placeholder="${esc(f.ph||'')}" ${req} ${f.type==='number'?'min="0" step="any"':''}>`;
- const cls=`fld ${f.full?'full':''} ${f.wide?'wide':''}`,label=`<span>${f.l}${f.req?' *':''}</span>${ctl}`;
+ const box=`class="fld ${f.full?'full':''} ${f.wide?'wide':''}" ${off?'hidden':''}`,label=`<span>${f.l}${f.req?' *':''}</span>${ctl}`;
  // the show button stays outside the <label>, so it is not part of the field's name
- if(f.type==='password')return `<div class="${cls}"><label>${label}</label><button type="button" class="btn ghost reveal" data-act="showPassword" aria-pressed="false">إظهار</button></div>`;
- return `<label class="${cls}">${label}</label>`}
+ if(f.type==='password')return `<div ${box}><label>${label}</label><button type="button" class="btn ghost reveal" data-act="showPassword" aria-pressed="false">إظهار</button></div>`;
+ return `<label ${box}>${label}</label>`}
 ACT.showPassword=(d,btn)=>{const input=btn.closest('.fld').querySelector('input'),show=input.type==='password';
  input.type=show?'text':'password';btn.textContent=show?'إخفاء':'إظهار';btn.setAttribute('aria-pressed',show)};
 /* native date inputs follow the browser's language: the DD/MM/YYYY form is written beside them */
@@ -295,10 +297,16 @@ function addEcho(input){
  input.after(el);echoDate(input)}
 /* a short form under a list. Its button is never the page's primary one */
 const inl=(form,fields,attrs='',btn='إضافة')=>`<form class="inline-form" data-form="${form}" ${attrs}>${fields.map(f=>fld(f)).join('')}<button class="btn">${icon('plus',16)} ${btn}</button></form>`;
+/* the page buttons that change nothing; a read-only office keeps only these */
+const LOOKING=new Set(['tab','retryPage','viewFile','clearFilters','moreRows','sessWhen','invPay','execFilter','ofKind','ofLawyer',
+ 'auditPage','auditRecord','auditClearRecord']);
 /* keyboard and screen-reader attributes, added after HTML is written into the page */
 function a11y(root){
  if(!root?.querySelectorAll)return;
  const set=(sel,fn)=>$$(sel,root).forEach(fn);
+ if(ME?.read_only&&root!==$('#overlay')){  // the API refuses every change: do not offer any
+  set('[data-act]',x=>{if(LOOKING.has(x.dataset.act))return;if(x.type==='checkbox')x.disabled=true;else x.remove()});
+  set('form,.filebtn',x=>x.remove())}
  set('a[data-go]',a=>a.setAttribute('href','#'+a.dataset.go));
  set('a[data-act]:not([href])',a=>{a.setAttribute('tabindex','0');a.setAttribute('role','button')});
  set('[data-go]:not(a):not(button)',x=>{x.setAttribute('tabindex','0');if(x.tagName!=='TR'&&!x.querySelector('button'))x.setAttribute('role','link')});
@@ -336,12 +344,15 @@ function openDialog(html,cls=''){
  showOverlay(`<div class="scrim" data-act="closeOverlay"></div><div class="dialog ${cls}" role="dialog" aria-modal="true" aria-labelledby="ov-title">${html.replace('<h2>','<h2 id="ov-title">')}</div>`);
  $('#overlay .dialog .dfoot [data-act=closeOverlay]')?.focus();  // the safe choice: cancel / close
 }
+/* a form that cannot be filled in yet: say what is missing and open that form instead */
+function needFirst(title,text,acts){openDialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><div class="dfoot">${acts.map(([act,l],i)=>`<button class="btn ${i?'':'primary'}" data-act="${act}">${icon('plus',16)} ${esc(l)}</button>`).join('')}<button class="btn" data-act="closeOverlay">إلغاء</button></div>`)}
 function confirmDlg(msg,fn,{title='تأكيد الحذف',btn='حذف',cls='danger'}={}){window.__confirm=fn;openDialog(`<h2>${esc(title)}</h2><p>${esc(msg)}</p><div class="dfoot"><button class="btn ${cls}" data-act="confirmYes">${esc(btn)}</button><button class="btn" data-act="closeOverlay">${cancelText(btn)}</button></div>`)}
 /* closes without asking: after a save, a confirmation or a logout */
 function closeOverlay(){
  const was=overlayOpen();
  $('#overlay').classList.remove('show');$('#overlay').innerHTML='';$('#app').inert=false;
  _dirty=false;_asking=false;
+ if(was)for(const old of $$('#toasts .error'))old.remove();  // it was about the form that is now closed
  if(was&&_opener?.isConnected)_opener.focus();
  _opener=null;
 }
@@ -439,6 +450,23 @@ const cached=(key,load)=>CACHE[key]?Promise.resolve(CACHE[key]):load().then(x=>(
 const dropCache=(...keys)=>keys.forEach(k=>delete CACHE[k]);
 const loadClients=()=>cached('clients',()=>allRows('/api/clients'));
 const clientOpts=blank=>(blank?[['',blank]]:[]).concat((CACHE.clients||[]).map(c=>[c.id,c.name]));
+/* "new client" in the forms that need one, so an office without clients can start with any of them */
+const NEW='new';
+const noNewClient=v=>(v.client_id??(CACHE.clients?.length?'':NEW))!==NEW;
+const clientFields=(l,{chg='pickClient',wide}={})=>[{k:'client_id',l,type:'select',opts:()=>[['','اختر'],[NEW,'+ عميل جديد'],...clientOpts()],req:1,chg,wide,def:()=>CACHE.clients?.length?'':NEW},
+ {k:'new_client',l:'اسم العميل الجديد',req:1,off:noNewClient,wide},{k:'new_client_type',l:'نوع العميل الجديد',type:'select',opts:()=>opts('ClientType'),off:noNewClient,wide}];
+function pickClient(select){const on=select.value===NEW,f=select.form;
+ for(const k of ['new_client','new_client_type']){f.elements[k].disabled=!on;f.elements[k].closest('.fld').hidden=!on}
+ if(on)f.elements.new_client.focus()}
+CHG.pickClient=(d,el)=>pickClient(el);
+/* the id for the API; adds the new client first. The form then holds that client, so sending it again
+   after an error does not add a second one */
+async function clientFor(v,f){
+ if(v.client_id!==NEW)return v.client_id;
+ const c=await api('POST','/api/clients',{body:{name:v.new_client.trim(),type:v.new_client_type||'individual'}});
+ dropCache('clients');
+ const s=f.elements.client_id;s.add(new Option(c.name,c.id));s.value=c.id;pickClient(s);
+ return c.id}
 const loadLists=kind=>cached('list:'+kind,()=>api('GET','/api/lists',{query:{kind}}));
 const listOpts=kind=>[['','بدون تصنيف']].concat((CACHE['list:'+kind]||[]).map(x=>[x.id,x.name]));
 const optsBlank=(name,blank='غير محدد')=>[['',blank]].concat(opts(name));

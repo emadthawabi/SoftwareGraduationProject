@@ -22,7 +22,7 @@ function sessionTable(rows,{caseCol=false,stageCol=true,group,emptyText='لا ت
 }
 /* the drawer of a session: a case (from "جديد"), a stage (from a case) or neither (editing) */
 function sessionFields({stages,cases}){
- return [...(cases?[{k:'case_id',l:'القضية',type:'select',opts:()=>caseOpts('اختر'),req:1,full:1}]:[]),
+ return [...(cases?[{k:'case_id',l:'القضية',type:'select',opts:()=>[['','اختر'],...sessionCases().map(c=>[c.id,`${c.title} (${c.internal_no})`])],req:1,full:1}]:[]),
   ...(stages?[{k:'stage_id',l:'المرحلة',type:'select',opts:stages.map(s=>[s.id,stageLabel(s)]),req:1,full:1}]:[]),
   {k:'date',l:'تاريخ الجلسة',type:'date',req:1},{k:'time',l:'الوقت',type:'time',def:'10:00'},
   {k:'status',l:'الحالة',type:'select',opts:()=>opts('SessionStatus')},
@@ -31,6 +31,8 @@ function sessionFields({stages,cases}){
   {k:'postponement_reason',l:'سبب التأجيل (إن وُجد)',full:1},{k:'decision',l:'قرار الجلسة',type:'textarea',full:1},
   {k:'notes',l:'ملاحظات',type:'textarea',full:1},{k:'minutes',l:'محضر الجلسة (ملف)',type:'file',accept:'.pdf,image/*',full:1}];
 }
+/* a session belongs to the case's current stage */
+const sessionCases=()=>(CACHE.cases||[]).filter(c=>c.current_stage);
 const newSessionDrawer=(fields,vals,attrs='')=>openDrawer('جلسة جديدة','saveSession',fields,{date:today(),status:'scheduled',...vals},attrs,{btn:'إضافة الجلسة'});
 ACT.newSession=async d=>{
  try{
@@ -42,6 +44,8 @@ ACT.newSession=async d=>{
    return newSessionDrawer(sessionFields({stages}),{stage_id:cur.id},`data-case="${esc(d.case)}"`);
   }
   await Promise.all([loadCaseOpts(),loadDirectory()]);
+  if(!CACHE.cases.length)return needFirst('لا توجد قضايا بعد','كل جلسة تتبع قضية. أضف القضية أولاً، ثم أضف جلساتها.',[['newCase','قضية جديدة']]);
+  if(!sessionCases().length)return needFirst('لا توجد مرحلة جارية','كل جلسة تتبع المرحلة الجارية في قضيتها. افتح القضية وأضف مرحلة من تبويب «المراحل والأطراف»، أو أضف قضية جديدة.',[['newCase','قضية جديدة']]);
   newSessionDrawer(sessionFields({cases:true}),{});
  }catch(e){fail(e)}
 };
@@ -160,6 +164,9 @@ async function loadMatterChoices(){
  return MATTER_CHOICES;
 }
 const matterChoiceOpts=blank=>(blank?[['',blank]]:[]).concat(MATTER_CHOICES.map(m=>[m.id,`${lbl('MatterType',m.type)}: ${m.label}`]));
+/* false after asking for a file first: an invoice, or an expense on a file, needs one */
+const haveFiles=what=>MATTER_CHOICES.length>0||(needFirst('لا توجد ملفات بعد',`${what} على ملف. أضف قضية أو ملفاً أولاً.`,
+ [['newCase','قضية جديدة'],['newExec','ملف تنفيذي'],['newOffice','ملف مكتب']]),false);
 /* replaces the options of a select in the open drawer */
 const setSelect=(name,options,value='')=>{const s=$(`#overlay [name="${name}"]`);
  if(s)s.innerHTML=options.map(([a,b])=>`<option value="${esc(a)}" ${String(a)===String(value)?'selected':''}>${esc(b)}</option>`).join('')};
@@ -298,6 +305,7 @@ function invoiceEditFields(inv,rows){
 ACT.newInvoice=async d=>{
  try{
   const [,rows]=await Promise.all([loadMatterChoices(),d.matter?api('GET',`/api/matters/${d.matter}/clients`):[]]);
+  if(!d.matter&&!haveFiles('تُنشأ الفاتورة'))return;
   openDrawer('فاتورة جديدة','saveInvoice',invoiceNewFields(rows,!!d.matter),
    {matter_id:d.matter||'',client_id:principalOf(rows),l1_kind:'fees',l2_kind:'fees',l3_kind:'fees'},'',{btn:'إنشاء مسودة الفاتورة'});
  }catch(e){fail(e)}
@@ -426,7 +434,7 @@ function allocationBody(target,amount){const i=target.indexOf(':');
  return {[ALLOC_KEY[target.slice(0,i)]]:target.slice(i+1),amount:(amount||'').trim()||null}}
 /* field names are the API's, except file, target and alloc_amount */
 function receiptFields(create,targets=[]){
- return [...(create?[{k:'client_id',l:'العميل',type:'select',opts:clientOpts('اختر'),chg:'receiptClient',req:1,full:1}]:[]),
+ return [...(create?clientFields('العميل',{chg:'receiptClient'}).map((x,i)=>i?x:{...x,full:1}):[]),
   {k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'received_on',l:'تاريخ القبض',type:'date',req:1},
   {k:'method',l:'طريقة الدفع',type:'select',opts:()=>opts('PaymentMethod'),req:1},
   {k:'reference',l:'المرجع (رقم الشيك / الحوالة)'},
@@ -440,13 +448,13 @@ ACT.newReceipt=async d=>{
  try{
   const [,,targets]=await Promise.all([loadClients(),loadDirectory(),d.client?loadTargets(d.client):[]]);
   openDrawer('مقبوض جديد','saveReceipt',receiptFields(true,targets),
-   {client_id:d.client||'',amount:d.amount||'',received_on:today(),method:'cash',received_by_id:ME.id,target:d.invoice?`invoice:${d.invoice}`:''},
+   {...(d.client?{client_id:d.client}:{}),amount:d.amount||'',received_on:today(),method:'cash',received_by_id:ME.id,target:d.invoice?`invoice:${d.invoice}`:''},
    d.client?'data-stay="1"':'',{btn:'تسجيل المقبوض'});
  }catch(e){fail(e)}
 };
 let _targetSeq=0;
-CHG.receiptClient=async(d,el)=>{const seq=++_targetSeq;
- if(!el.value)return setSelect('target',[NO_TARGET]);
+CHG.receiptClient=async(d,el)=>{const seq=++_targetSeq;pickClient(el);
+ if(!el.value||el.value===NEW)return setSelect('target',[NO_TARGET]);
  setSelect('target',[NO_TARGET]);  // never keep the previous client's targets while loading
  try{const targets=await loadTargets(el.value);
   if(seq===_targetSeq)setSelect('target',[NO_TARGET,...targets])}catch(e){fail(e)}};
@@ -455,7 +463,7 @@ ACT.editReceipt=async d=>{const r=ROWS.get(d.id);
  openDrawer('تعديل المقبوض','saveReceipt',receiptFields(false),r,`data-id="${esc(r.id)}" data-client="${esc(r.client_id)}"`)};
 FORM.saveReceipt=async(v,d,f)=>{busy(f,true);
  try{
-  const client=v.client_id||d.client;
+  const client=d.id?d.client:await clientFor(v,f);
   const body=pick(clean(v),['amount','received_on','method','reference','received_by_id']);
   // the API wants a client (or general office) attachment here, not a file's attachment
   if(v.file instanceof File&&v.file.size)body.receipt_attachment_id=(await upload(`/api/clients/${client}/attachments`,v.file)).id;
@@ -530,6 +538,7 @@ function expenseFields({create,onFile}){
 ACT.newExpense=async d=>{
  try{await Promise.all([loadLists('expense_category'),loadMatterChoices()])}catch(e){return fail(e)}
  const onFile=d.scope==='matters';
+ if(onFile&&!d.matter&&!haveFiles('يُسجَّل هذا المصروف'))return;
  openDrawer(onFile?'مصروف على ملف':'مصروف جديد','saveExpense',expenseFields({create:true,onFile}),{spent_on:today(),kind:'expense',matter_id:d.matter||''},'',{btn:'إضافة المصروف'})};
 ACT.editExpense=async d=>{const x=ROWS.get(d.id);
  try{await loadLists('expense_category')}catch(e){return fail(e)}

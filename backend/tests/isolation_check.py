@@ -9,7 +9,7 @@ from pathlib import Path
 WORK = Path(tempfile.mkdtemp(prefix="iso_"))
 DB, TEMPLATE = WORK / "t.db", WORK / "template.db"
 os.environ.update(DATABASE_URL=f"sqlite:///{DB}", JWT_SECRET="test-secret-not-used-in-production-000000",
-                  STORAGE_DIR=str(WORK / "storage"))
+                  STORAGE_DIR=str(WORK / "storage"), APP_DATABASE_URL="", PLATFORM_DATABASE_URL="")
 sys.dont_write_bytecode = True
 BACKEND = Path(os.environ.get("BACKEND", Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(BACKEND))
@@ -18,6 +18,7 @@ from sqlalchemy import func, select, update
 from app.core.security import hash_password, require_admin, require_password_changed, get_auth
 from app.db.base import Base
 from app.db.session import SessionLocal, engine
+assert engine.dialect.name == "sqlite", "only on its own SQLite file"
 from app.main import app
 from app.models.office import Office, User, UserRole
 from app.services.default_lists import add_default_lists

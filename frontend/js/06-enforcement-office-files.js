@@ -94,7 +94,7 @@ async function execListPage(){
 ACT.execFilter=(d,btn)=>{press(btn);ui.f.exec.status=d.v;refresh()};
 /* ===== new / edit / archive / delete enforcement file ===== */
 SCH.execNew=[{k:'exec_no',l:'رقم الملف التنفيذي',req:1},{k:'internal_no',l:'رقم الملف في المكتب',req:1,ph:'مثال: ت-2026/004'},
- {k:'client_id',l:'الموكل (الدائن)',type:'select',opts:()=>clientOpts('اختر'),req:1},{k:'debtor_name',l:'المدين'},
+ ...clientFields('الموكل (الدائن)'),{k:'debtor_name',l:'المدين'},
  {k:'original_case_no',l:'رقم الدعوى الأصلية'},{k:'original_case_id',l:'القضية المرتبطة (إن وُجدت)',type:'select',opts:()=>caseOpts('بدون قضية'),full:1},
  {k:'department',l:'دائرة التنفيذ'},{k:'value',l:'قيمة الدعوى (₪)',type:'number',req:1},
  {k:'lawyer_id',l:'المحامي المسؤول',type:'select',opts:()=>userOpts()},{k:'status',l:'الحالة',type:'select',opts:()=>opts('MatterStatus')},
@@ -120,6 +120,7 @@ FORM.saveExec=async(v,d,f)=>{busy(f,true);
    await api('PATCH',`/api/execs/${d.id}`,{body:pick(b,SCH.execEdit.map(x=>x.k))});
    say('تم حفظ التعديلات');closeOverlay();refresh();
   }else{
+   b.client_id=await clientFor(v,f);
    const x=await api('POST','/api/execs',{body:pick(b,EXEC_CREATE_KEYS)});
    say('تمت إضافة الملف التنفيذي');closeOverlay();go('exec-'+x.id);
   }
@@ -258,7 +259,7 @@ function officeFields(kind,isNew){
  return [{k:'title',l:'عنوان الملف',req:1,full:1},{k:'internal_no',l:'رقم الملف في المكتب',req:1,ph:'مثال: م-2026/040'},
   ...(isNew?[{k:'kind',l:'نوع الملف',type:'select',opts:()=>opts('OfficeFileKind'),req:1,chg:'officeKind'}]:[]),
   {k:'classification',l:'نوع المعاملة / الاستشارة',ph:'مثال: تأسيس شركة، نقل ملكية، إنذار عدلي'},
-  ...(isNew?[{k:'client_id',l:'الموكل',type:'select',opts:()=>clientOpts('اختر'),req:1},{k:'lawyer_id',l:'المحامي المسؤول',type:'select',opts:()=>userOpts()}]:[]),
+  ...(isNew?[...clientFields('الموكل'),{k:'lawyer_id',l:'المحامي المسؤول',type:'select',opts:()=>userOpts()}]:[]),
   {k:'status',l:'الحالة',type:'select',opts:officeStatusOpts},{k:'opened_on',l:'تاريخ فتح الملف',type:'date'},
   ...(isNew?[]:[{k:'closed_on',l:'تاريخ الإغلاق',type:'date'},{k:'close_reason',l:'سبب الإغلاق',full:1}]),
   {k:'agreed_fee',l:'الأتعاب المتفق عليها (₪)',type:'number'},
@@ -281,6 +282,7 @@ FORM.saveOffice=async(v,d,f)=>{busy(f,true);
    await api('PATCH',`/api/office-files/${d.id}`,{body});
    say('تم حفظ التعديلات');closeOverlay();refresh();
   }else{
+   body.client_id=await clientFor(v,f);
    const o=await api('POST','/api/office-files',{body});
    say('تمت إضافة الملف');closeOverlay();go('office-'+o.id);
   }

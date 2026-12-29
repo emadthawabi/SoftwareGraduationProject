@@ -23,7 +23,7 @@ else:
 
     @event.listens_for(platform_engine, "connect")
     def _use_role(dbapi_connection, _):
-        if settings.platform_database_url is None:
+        if not settings.platform_database_url:
             dbapi_connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(PLATFORM_ROLE)))
             dbapi_connection.commit()
 

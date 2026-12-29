@@ -29,7 +29,7 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 def _prepare_connection(dbapi_connection, _):
     if engine.dialect.name == "sqlite":
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
-    elif settings.app_database_url is None:
+    elif not settings.app_database_url:
         # Connected as the owner: give up its rights. APP_DATABASE_URL logs in as the role itself.
         dbapi_connection.execute(sql.SQL("SET ROLE {}").format(sql.Identifier(APP_ROLE)))
         dbapi_connection.commit()  # else the pool's rollback would undo it

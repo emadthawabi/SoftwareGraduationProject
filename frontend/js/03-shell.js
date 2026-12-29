@@ -61,7 +61,7 @@ function buildShell(){
  <div class="main"><header class="topbar"><button class="btn icon menu-btn" aria-label="القائمة" aria-expanded="false" data-act="toggleNav">${icon('menu')}</button>
  <div class="gsearch">${icon('search')}<input id="gs" type="search" aria-label="بحث سريع" placeholder="ابحث عن قضية أو عميل أو رقم دعوى أو ملف" autocomplete="off" data-input="gsearch"><div class="gresults" id="gresults" aria-live="polite" hidden></div></div>
  <div class="grow"></div><div class="menu"><button class="btn" aria-label="${esc(ME.name)}" aria-expanded="false" data-act="toggleUser">${icon('users',16)} <span class="uname">${esc(ME.name)}</span></button><div class="menu-pop" id="usermenu" hidden>
- <button data-act="openPassword">تغيير كلمة المرور</button><button data-act="logout">تسجيل الخروج</button></div></div><div class="menu"><button class="btn" aria-expanded="false" data-act="toggleNew">${icon('plus',16)} جديد</button><div class="menu-pop" id="newmenu" hidden>
+ <button data-act="openPassword">تغيير كلمة المرور</button><button data-act="logout">تسجيل الخروج</button></div></div><div class="menu" ${ME.read_only?'hidden':''}><button class="btn" aria-expanded="false" data-act="toggleNew">${icon('plus',16)} جديد</button><div class="menu-pop" id="newmenu" hidden>
  ${NEW_MENU.filter(x=>!x[3]||isAdmin()).map(([a,l,i])=>`<button data-act="${a}">${icon(i,16)} ${l}</button>`).join('')}</div></div></header>
  ${officeNotice()}<main id="page"></main></div>`;
 }

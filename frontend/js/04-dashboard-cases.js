@@ -80,7 +80,7 @@ const lawyerLinkRow=(matterId,x)=>`<div class="row"><div class="grow"><span clas
 const linkCard=(title,rows,emptyText,form)=>card(title,`<div class="cb">${rows.length?`<div class="list">${rows.join('')}</div>`:empty(emptyText)}</div>${form}`,{pad:false});
 const peopleCards=(matterId,clients,lawyers)=>
  linkCard('الموكلون',clients.map(x=>clientLinkRow(matterId,x)),'لا يوجد موكلون',
-  inl('addMatterClient',[{k:'client_id',l:'الموكل',type:'select',opts:()=>clientOpts('اختر'),req:1,wide:1},{k:'is_principal',l:'رئيسي؟',type:'select',opts:[['','لا'],['1','نعم']]}],`data-id="${esc(matterId)}"`,'ربط الموكل'))+
+  inl('addMatterClient',[...clientFields('الموكل',{wide:1}),{k:'is_principal',l:'رئيسي؟',type:'select',opts:[['','لا'],['1','نعم']]}],`data-id="${esc(matterId)}"`,'ربط الموكل'))+
  linkCard('المحامون',lawyers.map(x=>lawyerLinkRow(matterId,x)),'لا يوجد محامون',
   inl('addMatterLawyer',[{k:'user_id',l:'المحامي',type:'select',opts:()=>userOpts('اختر'),req:1,wide:1},{k:'role',l:'الدور',type:'select',opts:()=>opts('LawyerRole'),def:'assistant'}],`data-id="${esc(matterId)}"`,'إضافة المحامي'));
 /* one change to the people of a file: send it, say so, reload */
@@ -89,7 +89,9 @@ async function changePeople(method,path,body,message,form){busy(form,true);
  finally{busy(form,false)}}
 const rowName=btn=>btn?.closest('.row')?.querySelector('.grow a,.who')?.textContent.trim()||'';
 const confirmRemove=(msg,path)=>confirmDlg(msg,()=>changePeople('DELETE',path,undefined,'تمت الإزالة'),{title:'إزالة من الملف',btn:'إزالة'});
-FORM.addMatterClient=(v,d,f)=>changePeople('POST',`/api/matters/${d.id}/clients`,{client_id:v.client_id,is_principal:v.is_principal==='1'},'تم ربط الموكل',f);
+FORM.addMatterClient=async(v,d,f)=>{busy(f,true);let client_id;
+ try{client_id=await clientFor(v,f)}catch(e){busy(f,false);return fail(e)}
+ return changePeople('POST',`/api/matters/${d.id}/clients`,{client_id,is_principal:v.is_principal==='1'},'تم ربط الموكل',f)};
 ACT.principalClient=d=>changePeople('POST',`/api/matters/${d.id}/clients/${d.client}/principal`,undefined,'تم تعيين الموكل الرئيسي');
 ACT.removeMatterClient=(d,btn)=>confirmRemove(`إزالة الموكل «${rowName(btn)}» من الملف؟`,`/api/matters/${d.id}/clients/${d.client}`);
 FORM.addMatterLawyer=(v,d,f)=>changePeople('POST',`/api/matters/${d.id}/lawyers`,{user_id:v.user_id,role:v.role},'تمت إضافة المحامي',f);
@@ -211,7 +213,7 @@ const CASE_STATUS_FIELD={k:'status',l:'الحالة',type:'select',opts:()=>opts
 const CASE_MONEY_FIELDS=[{k:'agreed_fee',l:'مبلغ الأتعاب (₪)',type:'number'},{k:'estimated_fees',l:'الرسوم المقدّرة (₪)',type:'number'},{k:'claim_value',l:'قيمة الدعوى (₪)',type:'number'},{k:'fees_payer',l:'من يدفع الرسوم',type:'select',opts:()=>optsBlank('FeesPayer')},{k:'notes',l:'ملاحظات',type:'textarea',full:1}];
 const CASE_NAME_FIELDS=[{k:'title',l:'عنوان القضية',req:1,full:1},{k:'internal_no',l:'رقم القضية في المكتب',req:1,ph:'مثال: م-2026/012'}];
 SCH.caseNew=[...CASE_NAME_FIELDS,
- {k:'client_id',l:'الموكل',type:'select',opts:()=>clientOpts('اختر'),req:1},{k:'opponent_name',l:'اسم الخصم'},
+ ...clientFields('الموكل'),{k:'opponent_name',l:'اسم الخصم'},
  {k:'lawyer_id',l:'المحامي المسؤول',type:'select',opts:()=>userOpts()},CASE_TYPE_FIELD,
  {k:'level',l:'المرحلة الحالية',type:'select',opts:()=>opts('StageLevel'),req:1,def:'first_instance'},
  {k:'court',l:'المحكمة',type:'select',opts:()=>optsBlank('Court')},{k:'case_no',l:'رقم الدعوى في المحكمة'},
@@ -237,6 +239,7 @@ FORM.saveCase=async(v,d,f)=>{busy(f,true);
    await api('PATCH',`/api/cases/${d.id}`,{body:pick(b,SCH.caseEdit.map(x=>x.k))});
    dropCache('cases');say('تم حفظ التعديلات');closeOverlay();refresh();
   }else{
+   b.client_id=await clientFor(v,f);
    const c=await api('POST','/api/cases',{body:pick(b,CASE_CREATE_KEYS)});
    await addFirstStage(c.id,b);
    dropCache('cases');say('تمت إضافة القضية');closeOverlay();go('case-'+c.id);
