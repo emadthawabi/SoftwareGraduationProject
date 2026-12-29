@@ -16,7 +16,7 @@ _failures: "OrderedDict[str, deque[float]]" = OrderedDict()
 _lock = threading.Lock()
 
 
-def take(address: str) -> int:
+def take(address: str, limit: int | None = None) -> int:
     """Count one attempt as failed until give_back() says otherwise, so that attempts sent all at
     once are counted too. Returns 0, or how many seconds to wait when the address is over the limit."""
     now = time.monotonic()
@@ -25,7 +25,7 @@ def take(address: str) -> int:
         _failures.move_to_end(address)
         while times and times[0] <= now - WINDOW_SECONDS:
             times.popleft()
-        if len(times) >= settings.login_failures_per_ip:
+        if len(times) >= (limit or settings.login_failures_per_ip):
             return int(times[0] + WINDOW_SECONDS - now) + 1
         times.append(now)
         while len(_failures) > MAX_ADDRESSES:

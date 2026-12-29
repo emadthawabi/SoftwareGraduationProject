@@ -19,7 +19,7 @@ from sqlalchemy import select
 from app.api.common import office_today
 from app.core.config import settings
 from app.core.security import AuthContext, get_auth
-from app.db.session import SessionLocal
+from app.db.session import OwnerSession
 from app.main import app
 from app.models.matter import Matter
 from app.models.office import Office, User, UserRole
@@ -156,7 +156,7 @@ def seed_lawyers(demo: Demo) -> list[str]:
     ids = []
     for number, name in enumerate(LAWYERS, 1):
         email = f"demo.lawyer{number}@example.com"
-        with SessionLocal() as db:  # emails are unique across all offices
+        with OwnerSession() as db:  # emails are unique across all offices
             if email not in mine and db.scalar(select(User.id).where(User.email == email)) is not None:
                 email = f"demo.lawyer{number}.{demo.auth.office_id.hex[:6]}@example.com"
         if email in mine:  # left over from a run that stopped half way
@@ -170,7 +170,7 @@ def seed_lawyers(demo: Demo) -> list[str]:
 
 def seed_categories(demo: Demo) -> tuple[dict[str, str], list[str]]:
     """Add the missing default categories (same code as seed-lists) and return their ids."""
-    with SessionLocal(info={"office_id": demo.auth.office_id}) as db:
+    with OwnerSession(info={"office_id": demo.auth.office_id}) as db:
         add_default_lists(db, demo.auth.office_id, demo.auth.user_id)
         db.commit()
     expense = {item["name"]: item["id"] for item in demo.get("/api/lists", kind="expense_category")}
@@ -591,14 +591,14 @@ def fill(demo: Demo) -> None:
 # ----- choosing the office -----
 
 def find_admin(email: str) -> User | None:
-    with SessionLocal() as db:
+    with OwnerSession() as db:
         return db.scalar(select(User).where(
             User.email == email.strip().lower(), User.role == UserRole.admin,
             User.is_active.is_(True), User.deleted_at.is_(None)))
 
 
 def has_files(office_id: uuid.UUID) -> bool:
-    with SessionLocal(info={"office_id": office_id}) as db:  # deleted ones count: it was in real use
+    with OwnerSession(info={"office_id": office_id}) as db:  # deleted ones count: it was in real use
         return db.scalar(select(Matter.id).where(Matter.office_id == office_id).limit(1)) is not None
 
 
@@ -618,7 +618,7 @@ def seed_demo(email: str, yes: bool = False) -> str:
         return "Nothing added. No active admin has this email."
     if has_files(admin.office_id):
         return "Nothing added. This office already has files; demo data would mix with its real records."
-    with SessionLocal() as db:
+    with OwnerSession() as db:
         office_name = db.get(Office, admin.office_id).name
     print(f"Office: {office_name}")
     if not yes and not confirmed(office_name):

@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.core.security import AuthContext
-from app.db.session import engine
+from app.db.session import owner_engine as engine
 from app.models.audit import AuditAction, AuditLog
 from app.models.matter import Matter, MatterType
 from app.models.office import Office, User, UserRole

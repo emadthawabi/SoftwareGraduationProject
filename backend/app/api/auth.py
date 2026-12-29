@@ -18,11 +18,12 @@ from app.core.security import (
     get_auth,
     hash_password,
     hash_token,
+    is_read_only,
     new_refresh_token,
     not_authenticated,
     verify_password,
 )
-from app.db.session import get_db, get_public_db
+from app.db.session import get_db, get_public_db, office_of_email, office_of_token, use_office
 from app.models.audit import AuditAction
 from app.models.office import AuthSession, Office, OfficeStatus, User
 from app.schemas.auth import ChangePasswordIn, LoginIn, MeOut
@@ -150,7 +151,10 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     if wait:
         return too_many_attempts(wait)
     email = body.email.strip().lower()
-    user = db.scalar(select(User).where(User.email == email, User.deleted_at.is_(None)))
+    user, office_id = None, office_of_email(db, email)
+    if office_id is not None:
+        use_office(db, office_id)
+        user = db.scalar(select(User).where(User.email == email, User.deleted_at.is_(None)))
     db.commit()  # do not hold a database connection while waiting for the password check
     if user is None:
         verify_password(DUMMY_HASH, body.password)
@@ -164,7 +168,7 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     now = utcnow()
     office = db.get(Office, user.office_id)
 
-    if not user.is_active or office is None or office.status != OfficeStatus.active:
+    if not user.is_active or office is None or office.status == OfficeStatus.suspended:
         return login_failed(db, user, request, "inactive")
     if user.locked_until is not None and aware(user.locked_until) > now:
         return login_failed(db, user, request, "locked")
@@ -181,6 +185,15 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
     db.commit()
     rate_limit.give_back(address)
     return me_out(db, user)
+
+
+def find_session(db: Session, refresh_token: str) -> AuthSession | None:
+    token_hash = hash_token(refresh_token)
+    office_id = office_of_token(db, token_hash)
+    if office_id is None:
+        return None
+    use_office(db, office_id)
+    return db.scalar(select(AuthSession).where(AuthSession.refresh_token_hash == token_hash))
 
 
 def revoked_token(db: Session, session: AuthSession, user: User, request: Request,
@@ -214,7 +227,7 @@ def refresh(
     if wait:
         return too_many_attempts(wait)
     by_token = select(AuthSession).where(AuthSession.refresh_token_hash == hash_token(refresh_token))
-    session = db.scalar(by_token)
+    session = find_session(db, refresh_token)
     if session is None:
         return unauthorized()
     user = lock_user(db, session.user_id)
@@ -228,7 +241,7 @@ def refresh(
 
     office = db.get(Office, session.office_id)
     if (not user.is_active or user.deleted_at is not None
-            or office is None or office.status != OfficeStatus.active):
+            or office is None or office.status == OfficeStatus.suspended):
         revoke_user_sessions(db, user.id, "admin")
         db.commit()
         return unauthorized()
@@ -258,7 +271,7 @@ def logout(
 ):
     if refresh_token:
         by_token = select(AuthSession).where(AuthSession.refresh_token_hash == hash_token(refresh_token))
-        session = db.scalar(by_token)
+        session = find_session(db, refresh_token)
         if session is not None:
             user = lock_user(db, session.user_id)
             session = db.scalar(by_token.execution_options(populate_existing=True))
@@ -278,7 +291,9 @@ def logout(
 def me_out(db: Session, user: User) -> dict:
     """The logged-in user, with the office name so the interface can show it."""
     data = MeOut.model_validate(user).model_dump()
-    data["office_name"] = db.scalar(select(Office.name).where(Office.id == user.office_id))
+    office = db.get(Office, user.office_id)
+    data.update(office_name=office.name, office_status=office.status, office_ends_on=office.ends_on,
+                read_only=is_read_only(office.status, office.ends_on))
     return data
 
 

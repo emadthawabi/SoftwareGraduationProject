@@ -81,9 +81,9 @@ const EXEC_COLS=[
  {h:'الطلب القادم',f:x=>x.next_request?`<div>${esc(x.next_request.text)}</div><div>${dueTag(x.next_request.due_on)}</div>`:dash,cls:'hide-m'},
  {h:'الحالة',f:x=>statusBadge(x.status)+' '+archivedBadge(x)}];
 LIST.exec=async()=>{const f=ui.f.exec,special=f.status==='handover'||f.status==='archived';
- const rows=keep(await api('GET','/api/execs',{query:{q:f.q,status:special?'':f.status,archived:f.status==='archived'?'true':'',
-  pending_handover:f.status==='handover'?'true':'',limit:200}}));
- return table(EXEC_COLS,rows,{go:x=>'exec-'+x.id,emptyText:emptyList('لا توجد ملفات تنفيذية','exec')})};
+ const rows=await pageRows('exec','/api/execs',{q:f.q,status:special?'':f.status,archived:f.status==='archived'?'true':'',
+  pending_handover:f.status==='handover'?'true':''});
+ return table(EXEC_COLS,rows,{go:x=>'exec-'+x.id,emptyText:emptyList('لا توجد ملفات تنفيذية','exec')})+moreRows('exec',rows)};
 async function execListPage(){
  const [s,list]=await Promise.all([api('GET','/api/execs/summary'),LIST.exec()]);
  const stats=strip([{l:'قيمة الدعاوى',v:money(s.value_total)},{l:'المقبوض',v:money(s.collected)},{l:'المسلَّم للموكلين',v:money(s.handed_over)},{l:'مقبوض ولم يُسلَّم',v:money(s.not_handed_over),cls:num(s.not_handed_over)?'warn':''}],true);
@@ -228,8 +228,8 @@ const OFFICE_COLS=[
  {h:'الأتعاب',f:x=>x.agreed_fee!=null?`${money(x.agreed_fee)}<div class="muted">المدفوع ${money(x.fee_paid)}</div>`:dash,cls:'n hide-m'},
  {h:'الحالة',f:x=>statusBadge(x.status)+' '+archivedBadge(x)}];
 LIST.office=async()=>{const f=ui.f.office,archived=f.status==='archived';
- const rows=keep(await api('GET','/api/office-files',{query:{q:f.q,kind:f.kind,status:archived?'':f.status,archived:archived?'true':'',lawyer_id:f.lawyer,limit:200}}));
- return table(OFFICE_COLS,rows,{go:x=>'office-'+x.id,emptyText:emptyList('لا توجد ملفات مطابقة','office')})};
+ const rows=await pageRows('office','/api/office-files',{q:f.q,kind:f.kind,status:archived?'':f.status,archived:archived?'true':'',lawyer_id:f.lawyer});
+ return table(OFFICE_COLS,rows,{go:x=>'office-'+x.id,emptyText:emptyList('لا توجد ملفات مطابقة','office')})+moreRows('office',rows)};
 /* open tasks per user; clicking one filters the list */
 const workloadCard=w=>{const on=ui.f.office.lawyer===w.user_id;
  return `<button class="stat" aria-pressed="${on}" title="${on?'عرض ملفات كل المحامين':'عرض ملفات '+esc(w.name)}" data-act="ofLawyer" data-v="${esc(w.user_id)}"><div class="l">${esc(w.name)}${on?' (المعروض الآن)':''}</div><div class="v">المهام المفتوحة: ${w.open_tasks}</div><div class="s">${w.overdue_tasks?`<span class="late">متأخرة: ${w.overdue_tasks}</span>`:'لا مهام متأخرة'}</div></button>`};

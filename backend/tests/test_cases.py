@@ -195,3 +195,15 @@ def test_list_by_client(lawyer_client):
     assert linked.status_code == 201, linked.text
     found = lawyer_client.get(f"/api/cases?client_id={first['id']}").json()
     assert {item["id"] for item in found} == {a["id"], c["id"]}
+
+
+def test_stage_filter_uses_the_current_stage(lawyer_client):
+    first = create(lawyer_client, title="أ", internal_no="1")
+    create(lawyer_client, title="بلا مرحلة", internal_no="2")
+    for level, started in (("first_instance", "2026-01-01"), ("appeal", "2026-05-01")):
+        response = lawyer_client.post(f"/api/cases/{first['id']}/stages", json={"level": level, "started_on": started})
+        assert response.status_code == 201, response.text
+    current = lawyer_client.get(f"/api/cases/{first['id']}").json()["current_stage"]["level"]
+    found = {level: [c["title"] for c in lawyer_client.get(f"/api/cases?stage={level}").json()]
+             for level in ("first_instance", "appeal", "cassation")}
+    assert found == {level: ["أ"] if level == current else [] for level in found}

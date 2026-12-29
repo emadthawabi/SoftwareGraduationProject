@@ -1,8 +1,9 @@
 import uuid
+from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.models.office import UserRole
+from app.models.office import OfficeStatus, UserRole
 from app.schemas.user import Password
 
 
@@ -20,6 +21,9 @@ class MeOut(BaseModel):
     role: UserRole
     must_change_password: bool
     office_name: str | None = None
+    office_status: OfficeStatus | None = None
+    office_ends_on: date | None = None
+    read_only: bool = False
 
 
 class ChangePasswordIn(BaseModel):

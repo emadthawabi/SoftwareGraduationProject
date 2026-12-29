@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db.session import engine
+from app.db.session import owner_engine as engine
 from app.main import database_rule_handler
 from app.models.case import Case
 from app.models.client import Client, ClientType
@@ -281,6 +281,10 @@ def test_cancel_and_payment_in_two_transactions(db, books):
 
 def test_wrong_data_does_not_block_the_upgrade(db, books):
     cfg = Config(str(BACKEND / "alembic.ini"))
+    # Read every row now and never again: 0004 lacks columns that the models have today.
+    db.expire_on_commit = False
+    for row in list(db):
+        db.refresh(row)
     db.commit()
     command.downgrade(cfg, "0004")
     paid, _ = pay(db, books, line=books["fees"])

@@ -6,13 +6,14 @@ from sqlalchemy import engine_from_config, pool
 import app.models  # noqa: F401
 from app.core.config import settings
 from app.db.base import Base
+from app.platform.models import PlatformBase
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
-target_metadata = Base.metadata
+target_metadata = [Base.metadata, PlatformBase.metadata]
 
 
 def run_migrations_offline() -> None:

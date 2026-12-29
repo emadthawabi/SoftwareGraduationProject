@@ -21,7 +21,7 @@ from app.api.common import (
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.api.matter_people import link_client, link_lawyer
-from app.models.case import Case, CaseOpponent, CaseType, Stage
+from app.models.case import Case, CaseOpponent, CaseType, Stage, StageLevel
 from app.models.client import Client
 from app.models.matter import Matter, MatterStatus, MatterType
 from app.models.shared import LawyerRole, MatterClient, MatterLawyer
@@ -29,7 +29,7 @@ from app.schemas.case import CASE_FIELDS, MATTER_FIELDS, CaseCreate, CaseOut, Ca
 from app.services import money_locks
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
 from app.services.matter_people import principal_clients, principal_lawyers
-from app.services.stages import current_stages, next_sessions, opponent_names
+from app.services.stages import current_stage_level, current_stages, next_sessions, opponent_names
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
@@ -91,6 +91,7 @@ def list_cases(
     page: Page = Depends(page_params),
     status_filter: MatterStatus | None = Query(default=None, alias="status"),
     case_type: CaseType | None = None,
+    stage: StageLevel | None = None,
     archived: bool = False,
     lawyer_id: uuid.UUID | None = None,
     client_id: uuid.UUID | None = None,
@@ -120,6 +121,8 @@ def list_cases(
             MatterClient.deleted_at.is_(None)).exists())
     if status_filter is not None:
         query = query.where(Matter.status == status_filter)
+    if stage is not None:
+        query = query.where(current_stage_level() == stage)
     if case_type is not None:
         query = query.where(Case.case_type == case_type)
     query = query.order_by(Matter.created_at.desc(), Matter.id).limit(page.limit).offset(page.offset)

@@ -1,0 +1,51 @@
+# Tests of the office management system (backend/ and frontend/). Other folders do not start it.
+name: Office system
+
+on:
+  push:
+    paths: ["backend/**", "frontend/**", ".github/workflows/office-system.yml"]
+  pull_request:
+    paths: ["backend/**", "frontend/**", ".github/workflows/office-system.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: office-system-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgresql]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: office
+          POSTGRES_PASSWORD: only-for-this-test-run
+          POSTGRES_DB: legal_office_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U office -d legal_office_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/constraints.txt
+      - run: python -m pip install -r requirements.txt
+      # The tests read the address from .env and add _test to the database name.
+      - run: echo "DATABASE_URL=postgresql+psycopg://office:only-for-this-test-run@localhost:5432/legal_office" > .env
+      - run: python -m pytest -q
+        env:
+          PG_TESTS: ${{ matrix.database == 'postgresql' && '1' || '0' }}

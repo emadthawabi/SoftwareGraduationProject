@@ -83,3 +83,32 @@ def test_cli_password_rules(monkeypatch, capsys):
     out = capsys.readouterr().out
     for text in ("at least 10", "at most 128", "too common", "your email or name"):
         assert text in out
+
+
+def test_setup_app_user(db_session, tmp_path, capsys, monkeypatch):
+    """The app can work with only the limited login; the password is written to .env, never shown."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import ProgrammingError
+
+    from app.db.session import APP_ROLE, owner_engine
+
+    env = tmp_path / ".env"
+    env.write_text("JWT_SECRET=x\nAPP_DATABASE_URL=old\n", encoding="utf-8")
+    if owner_engine.dialect.name != "postgresql":
+        assert cli.setup_app_user(env) == 1
+        return
+    assert cli.setup_app_user(env) == 0
+    first, second, third = env.read_text(encoding="utf-8").splitlines()
+    assert first == "JWT_SECRET=x" and second.startswith("APP_DATABASE_URL=postgresql")
+    assert third.startswith("PLATFORM_DATABASE_URL=postgresql")
+    url = second.split("=", 1)[1]
+    assert url not in capsys.readouterr().out
+    limited = create_engine(url)
+    try:
+        with limited.connect() as connection:
+            assert connection.exec_driver_sql("SELECT current_user").scalar() == APP_ROLE
+            assert connection.exec_driver_sql("SELECT count(*) FROM users").scalar() == 0
+            with pytest.raises(ProgrammingError):
+                connection.exec_driver_sql("CREATE TABLE x (id int)")
+    finally:
+        limited.dispose()

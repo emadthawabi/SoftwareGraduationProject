@@ -4,12 +4,13 @@ import threading
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import Cookie, Depends, HTTPException, status
+from fastapi import Cookie, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -113,12 +114,27 @@ def request_session() -> Iterator[Session]:
         yield session
 
 
-def get_auth(token: AuthContext = Depends(read_token), db: Session = Depends(request_session)) -> AuthContext:
+def office_today() -> date:
+    return datetime.now(ZoneInfo(settings.office_timezone)).date()
+
+
+def is_read_only(office_status: OfficeStatus, ends_on: date | None) -> bool:
+    """A trial or subscription that ended leaves the office readable: a lawyer who cannot open the
+    files could miss a court date. Only the owner of the platform locks an office out (suspended)."""
+    return office_status == OfficeStatus.read_only or (ends_on is not None and ends_on < office_today())
+
+
+# What a read-only office may still send.
+ALWAYS_ALLOWED = {"/api/auth/change-password"}
+
+
+def get_auth(request: Request, token: AuthContext = Depends(read_token),
+             db: Session = Depends(request_session)) -> AuthContext:
     """Checked on every request, so that logout, deactivation, a role change or a suspended office
     take effect at once and not only when the access token expires."""
     db.info["office_id"] = token.office_id  # before the first query: it opens the transaction
     user = db.execute(
-        select(User.role, User.must_change_password)
+        select(User.role, User.must_change_password, Office.status, Office.ends_on)
         .join(AuthSession, AuthSession.user_id == User.id)
         .join(Office, Office.id == User.office_id)
         .where(
@@ -129,11 +145,14 @@ def get_auth(token: AuthContext = Depends(read_token), db: Session = Depends(req
             User.office_id == token.office_id,
             User.is_active.is_(True),
             User.deleted_at.is_(None),
-            Office.status == OfficeStatus.active,
+            Office.status != OfficeStatus.suspended,
         )
     ).first()
     if user is None:
         raise not_authenticated()
+    if (request.method not in ("GET", "HEAD") and request.url.path not in ALWAYS_ALLOWED
+            and is_read_only(user.status, user.ends_on)):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "The office is read-only")
     # The database, not the token, says what the user may do now.
     return replace(token, role=user.role, must_change_password=user.must_change_password)
 

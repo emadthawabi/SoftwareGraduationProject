@@ -27,15 +27,17 @@ TODAY = date.today(); d = lambda n: (TODAY + timedelta(days=n)).isoformat()
 PDF = ("f.pdf", b"%PDF-1.4 x", "application/pdf")
 
 # ---------------------------------------------------------------- routes
+OUTSIDE = ("/api/platform", "/api/trial-requests")  # no office login: see test_platform.py
 def all_routes():
     """(method, path) -> route. app.routes hides included routers in this FastAPI version, so open them."""
     found = {}
     for r in app.routes:
         for x in (r.original_router.routes if hasattr(r, "original_router") else [r]):
+            if hasattr(x, "original_router"): continue  # a router inside a router: only the platform has one
             path = ("/api" + x.path) if hasattr(r, "original_router") else getattr(x, "path", "")
-            if path.startswith("/api/"):
+            if path.startswith("/api/") and not path.startswith(OUTSIDE):
                 for m in x.methods: found[(m, path)] = x
-    spec = {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops}
+    spec = {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops if not p.startswith(OUTSIDE)}
     assert spec == set(found), spec ^ set(found)
     return found
 ROUTES = all_routes(); SPEC = app.openapi()

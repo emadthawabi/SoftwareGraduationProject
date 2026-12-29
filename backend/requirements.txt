@@ -1,11 +1,12 @@
-fastapi
-uvicorn[standard]
-sqlalchemy>=2.0
-psycopg[binary]>=3.1
-alembic
-pydantic-settings
-pyjwt
-argon2-cffi
-python-multipart
-pytest
-httpx
+-c constraints.txt
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+sqlalchemy==2.1.9
+psycopg[binary]==3.3.9
+alembic==1.20.1
+pydantic-settings==2.16.3
+pyjwt==2.15.1
+argon2-cffi==25.1.0
+python-multipart==0.0.34
+pytest==9.2.0
+httpx==0.28.1

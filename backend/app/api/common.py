@@ -11,7 +11,7 @@ from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import AuthContext
+from app.core.security import AuthContext, office_today  # noqa: F401  (used by the routers)
 from app.models.matter import Matter
 from app.models.shared import Attachment
 from app.models.office import User
@@ -20,10 +20,6 @@ from app.services.audit import audit_delete, snapshot
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def office_today() -> date:
-    return datetime.now(ZoneInfo(settings.office_timezone)).date()
 
 
 @dataclass(frozen=True)

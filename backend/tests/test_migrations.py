@@ -1,14 +1,25 @@
 from pathlib import Path
 
+import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect
 
 from app.core.config import settings
 from app.db.base import Base
+from app.platform.models import PlatformBase
 import app.models  # noqa: F401
+from tests.conftest import reset_tables
 
 BACKEND = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(autouse=True)
+def empty_database():
+    """The migrations start from nothing; other tests leave the tables of the models behind."""
+    reset_tables()
+    yield
+    reset_tables()
 
 
 def alembic_config() -> Config:
@@ -27,14 +38,14 @@ def test_upgrade_downgrade_upgrade():
     cfg = alembic_config()
     command.downgrade(cfg, "base")
     command.upgrade(cfg, "head")
-    assert table_names() == set(Base.metadata.tables)
-    assert len(table_names()) == 32
+    assert table_names() == set(Base.metadata.tables) | set(PlatformBase.metadata.tables)
+    assert len(table_names()) == 36
 
     command.downgrade(cfg, "base")
     assert table_names() == set()
 
     command.upgrade(cfg, "head")
-    assert len(table_names()) == 32
+    assert len(table_names()) == 36
 
 
 def test_models_and_migrations_match():

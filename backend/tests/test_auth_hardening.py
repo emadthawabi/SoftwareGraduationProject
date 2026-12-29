@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from app.api import auth as auth_api
 from app.core import rate_limit
 from app.core.config import settings
-from app.db.session import engine
+from app.db.session import owner_engine as engine
 from app.models.audit import AuditAction, AuditLog
 from app.models.office import AuthSession, Office, OfficeStatus, User, UserRole
 from tests.conftest import PASSWORD, login, make_user, new_client

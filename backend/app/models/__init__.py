@@ -20,3 +20,7 @@ from app.models.shared import (  # noqa: F401
     Attachment, Expense, ExpenseKind, LawyerRole, MatterClient, MatterLawyer, Procedure,
     RequiredItem, RequiredItemStatus, Task, TaskKind, TaskStatus,
 )
+from app.db.base import Base
+from app.db.same_office import add_same_office_links
+
+add_same_office_links(Base.metadata)  # after every table is known

@@ -7,6 +7,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.case import CaseOpponent, CourtSession, SessionStatus, Stage, StageStatus
+from app.models.matter import Matter
+
+CURRENT_FIRST = (Stage.started_on.is_(None), Stage.started_on.desc(), Stage.created_at.desc())
+
+
+def current_stage_level() -> Any:
+    """The level of the case's current stage (the same one current_stages finds), for a query on Matter."""
+    return (select(Stage.level)
+            .where(Stage.office_id == Matter.office_id, Stage.case_id == Matter.id,
+                   Stage.status == StageStatus.ongoing, Stage.deleted_at.is_(None))
+            .order_by(*CURRENT_FIRST).limit(1).correlate(Matter).scalar_subquery())
 
 
 def current_stages(db: Session, office_id: uuid.UUID, case_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Stage]:
@@ -21,7 +32,7 @@ def current_stages(db: Session, office_id: uuid.UUID, case_ids: Iterable[uuid.UU
             Stage.status == StageStatus.ongoing,
             Stage.deleted_at.is_(None),
         )
-        .order_by(Stage.started_on.is_(None), Stage.started_on.desc(), Stage.created_at.desc())
+        .order_by(*CURRENT_FIRST)
     ).all()
     result: dict[uuid.UUID, Stage] = {}
     for stage in rows:

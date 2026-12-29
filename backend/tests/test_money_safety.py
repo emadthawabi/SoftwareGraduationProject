@@ -146,17 +146,6 @@ def test_client_with_an_invoice_but_no_link_cannot_be_deleted(lawyer_client, db_
     refused(lawyer_client.delete(f"/api/clients/{person['id']}"), CLIENT_MONEY)
 
 
-def test_links_of_another_office_do_not_keep_a_client(lawyer_client, other_client, db_session, seed):
-    """B-4: a wrong link planted by SQL."""
-    case = create_case(lawyer_client)
-    person = create_person(other_client)
-    db_session.add(MatterClient(office_id=seed["office"].id, matter_id=uuid.UUID(case["id"]),
-                                client_id=uuid.UUID(person["id"])))
-    db_session.commit()
-    assert other_client.delete(f"/api/clients/{person['id']}").status_code == 204
-    assert db_session.get(Client, uuid.UUID(person["id"])).deleted_at is not None
-
-
 # ----- the other request commits while this one waits for its lock -----
 
 def test_delete_file_while_a_payment_arrives(lawyer_client, monkeypatch):

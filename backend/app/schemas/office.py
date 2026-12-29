@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import Field
 
@@ -21,6 +21,7 @@ class OfficeOut(OutModel):
     phone: str | None
     address: str | None
     status: OfficeStatus
+    ends_on: date | None
     created_at: datetime
     updated_at: datetime
 

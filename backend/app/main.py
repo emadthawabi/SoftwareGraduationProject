@@ -1,9 +1,12 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from sqlalchemy.exc import DataError, DBAPIError
+from sqlalchemy import text
+from sqlalchemy.exc import DataError, DBAPIError, SQLAlchemyError
 
 from app.api import (
     attachments,
@@ -32,7 +35,13 @@ from app.api import (
     users,
 )
 from app.core.config import settings
+from app.platform import api as platform_api
+from app.core.log import RequestLog, set_up_logging
 from app.core.request_guard import RequestGuard
+from app.db.session import engine
+
+set_up_logging()
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="Legal Office API",
@@ -42,6 +51,8 @@ app = FastAPI(
 )
 # Size limits, the other-site check and the security headers: see app/core/request_guard.py.
 app.add_middleware(RequestGuard)
+# Outermost: it also sees what the guard refuses.
+app.add_middleware(RequestLog)
 
 RULE_PREFIX = "rule: "
 
@@ -123,10 +134,19 @@ app.include_router(search.router, prefix="/api")
 app.include_router(audit.router, prefix="/api")
 app.include_router(office.router, prefix="/api")
 app.include_router(meta.router, prefix="/api")
+app.include_router(platform_api.public_router, prefix="/api")
+app.include_router(platform_api.router, prefix="/api")
 
 
 @app.get("/api/health")
 def health():
+    """For uptime checks: 503 when the database does not answer."""
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        logger.exception("Health check: the database does not answer")
+        return JSONResponse(status_code=503, content={"status": "database unavailable"})
     return {"status": "ok"}
 
 

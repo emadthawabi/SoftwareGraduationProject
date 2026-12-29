@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.auth import lock_user, revoke_user_sessions
 from app.api.common import matcher
 from app.core.security import AuthContext, hash_password, require_admin, require_password_changed
-from app.db.session import get_db
+from app.db.session import get_db, office_of_email
 from app.models.office import Office, User, UserRole
 from app.schemas.user import (
     DirectoryUser,
@@ -64,13 +64,13 @@ def list_users(
     if q:
         match = matcher(q.strip())
         query = query.where(or_(match(User.name), match(User.email)))
-    return db.scalars(query.order_by(User.name).limit(limit).offset(offset)).all()
+    return db.scalars(query.order_by(User.name, User.id).limit(limit).offset(offset)).all()
 
 
 @router.post("", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(body: UserCreate, auth: AuthContext = Depends(require_admin), db: Session = Depends(get_db)):
     require_good_password(body.temporary_password, body.email, body.name, "temporary_password")
-    if db.scalar(select(User.id).where(User.email == body.email)) is not None:
+    if office_of_email(db, body.email) is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already in use")
     user = User(
         office_id=auth.office_id,

@@ -64,6 +64,7 @@ const ERR_DETAIL={'Invalid email or password':'البريد الإلكتروني
  'The office has no storage space left':'امتلأت مساحة التخزين المخصصة للمكتب. تواصل مع مسؤول النظام لزيادتها.',
  'The server is out of storage space':'لا توجد مساحة تخزين كافية على الخادم. تواصل مع مسؤول النظام.',
  'Someone else was changing this, try again':'كان مستخدم آخر يعدّل البيانات نفسها في اللحظة ذاتها. أعد المحاولة.',
+ 'The office is read-only':'حساب المكتب للقراءة فقط الآن: يمكنك عرض الملفات وتنزيلها، ولا يمكن حفظ التغييرات. للتجديد يتواصل مدير المكتب مع إدارة النظام.',
  'Internal server error':'حدث خطأ في الخادم. أعد المحاولة بعد قليل.'};
 const ERR_STATUS={0:'تعذّر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.',401:'يجب تسجيل الدخول',403:'هذا الإجراء غير متاح لحسابك. اطلبه من مدير المكتب.',404:'العنصر غير موجود، ربما حُذف. حدّث الصفحة.',409:'البيانات تتعارض مع بيانات موجودة. راجعها ثم أعد المحاولة.',413:'البيانات المرسلة أكبر من الحد المسموح. اختر ملفاً أصغر أو قصّر النص ثم أعد المحاولة.',415:'نوع الملف غير مسموح. المسموح: PDF والصور وWord وExcel والنصوص.',422:'البيانات المدخلة غير صحيحة. راجع الحقول ثم أعد المحاولة.',429:'محاولات كثيرة. انتظر بضع دقائق ثم أعد المحاولة.',500:'حدث خطأ في الخادم. أعد المحاولة بعد قليل.',507:'لا توجد مساحة تخزين كافية على الخادم. تواصل مع مسؤول النظام.'};
 const ERR_PATTERNS=[[/^File is larger than (\d+) MB$/,m=>`الملف أكبر من ${m[1]} ميغابايت. اختر ملفاً أصغر.`]];
@@ -411,6 +412,22 @@ const notFound=(title,back,label)=>head({title})+card('',empty(`ربما حُذ�
 /* rows of the current page by id: the edit drawers read from here */
 const ROWS=new Map();
 const keep=(...a)=>{for(const x of a.flat())if(x&&x.id)ROWS.set(String(x.id),x);return a.length===1?a[0]:a};
+/* long lists: PAGE_ROWS at a time, and a button for the next ones. A changed filter starts from the first
+   rows again; a refresh loads as many as were shown. rows.more = there are others */
+const PAGE_ROWS=100,_pages={};
+async function pageRows(page,path,query){
+ const key=JSON.stringify([path,query]),p=_pages[page]?.key===key?_pages[page]:(_pages[page]={key,n:1});
+ const parts=await Promise.all(Array.from({length:p.n},(_,i)=>api('GET',path,{query:{...query,limit:PAGE_ROWS,offset:i*PAGE_ROWS}})));
+ // a row added meanwhile moves the others by one: do not show one twice
+ const seen=new Set(),rows=keep(parts.flat().filter(x=>!seen.has(x.id)&&seen.add(x.id)));
+ rows.more=parts[parts.length-1].length===PAGE_ROWS;
+ return rows}
+const moreRows=(page,rows)=>rows.more?`<div class="toolbar between"><span class="muted">المعروض: ${rows.length}</span><button class="btn sm" data-act="moreRows" data-p="${page}">عرض المزيد</button></div>`:'';
+ACT.moreRows=(d,btn)=>{_pages[d.p].n++;btn.disabled=true;btn.classList.add('loading');return refreshList()};
+/* everything, for selects and for the tabs of one client: 200 is the most the API gives at once */
+async function allRows(path,query={}){
+ const rows=[];
+ for(;;){const part=await api('GET',path,{query:{...query,limit:200,offset:rows.length}});rows.push(...part);if(part.length<200)return rows}}
 /* LIST[r]() returns HTML or a Promise of HTML; only the latest answer is shown */
 let _listSeq=0;
 async function refreshList(){const {r}=route();if(!$('#list')||!LIST[r])return;const seq=++_listSeq;
@@ -420,7 +437,7 @@ const refreshListSoon=debounce(refreshList,300);
 const CACHE={};
 const cached=(key,load)=>CACHE[key]?Promise.resolve(CACHE[key]):load().then(x=>(CACHE[key]=x));
 const dropCache=(...keys)=>keys.forEach(k=>delete CACHE[k]);
-const loadClients=()=>cached('clients',()=>api('GET','/api/clients',{query:{limit:200}}));
+const loadClients=()=>cached('clients',()=>allRows('/api/clients'));
 const clientOpts=blank=>(blank?[['',blank]]:[]).concat((CACHE.clients||[]).map(c=>[c.id,c.name]));
 const loadLists=kind=>cached('list:'+kind,()=>api('GET','/api/lists',{query:{kind}}));
 const listOpts=kind=>[['','بدون تصنيف']].concat((CACHE['list:'+kind]||[]).map(x=>[x.id,x.name]));
@@ -430,7 +447,7 @@ const pick=(o,keys)=>Object.fromEntries(keys.filter(k=>k in o).map(k=>[k,o[k]]))
 const loadDirectory=()=>cached('directory',()=>api('GET','/api/users/directory'));
 const userOpts=(blank='غير محدد')=>[['',blank]].concat((CACHE.directory||[]).map(u=>[u.id,u.name]));
 const userName=id=>id?((CACHE.directory||[]).find(u=>u.id===id)?.name||'—'):'—';
-const loadCaseOpts=()=>cached('cases',()=>api('GET','/api/cases',{query:{limit:200}}));
+const loadCaseOpts=()=>cached('cases',()=>allRows('/api/cases'));
 const caseOpts=blank=>(blank?[['',blank]]:[]).concat((CACHE.cases||[]).map(c=>[c.id,`${c.title} (${c.internal_no})`]));
 /* statuses that are not normal; the others are plain text (see state) */
 const STATUS_CLS={on_hold:'warn'},PAY_CLS={partial:'warn',unpaid:'warn'};

@@ -34,6 +34,7 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "phone": "الهاتف",
         "address": "العنوان",
         "status": "الحالة",
+        "ends_on": "آخر يوم في التجربة أو الاشتراك",
         "created_at": "تاريخ الإنشاء",
         "updated_at": "تاريخ آخر تعديل",
     },

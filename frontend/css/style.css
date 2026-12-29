@@ -87,6 +87,7 @@ input[type=checkbox]{width:18px;height:18px;margin:2px 0 0;flex-shrink:0;accent-
 .main{min-width:0}
 #page{padding:22px var(--gutter) 60px;max-width:var(--page);margin:auto}
 #page:focus{outline:0}
+.officenotice{padding:16px var(--gutter) 0;max-width:var(--page);margin:auto}  /* trial or subscription ending */
 /* a refresh keeps the page in place; only a slow one is dimmed */
 #page[aria-busy=true]{pointer-events:none;opacity:.6;transition:opacity .1s .4s}
 

@@ -46,6 +46,14 @@ const NAVMAP={case:'cases',client:'clients',invoice:'invoices',receipt:'receipts
 const NEW_MENU=[['newCase','قضية','briefcase'],['newSession','جلسة','calendar'],['newClient','عميل','users'],['newInvoice','فاتورة','receipt'],
  ['newReceipt','مقبوض','cash'],['newExec','ملف تنفيذي','gavel'],['newOffice','ملف مكتب','folder'],['newExpense','مصروف','wallet'],['newUser','مستخدم','users',1]];
 const officeName=()=>ME?.office_name||'المكتب القانوني';
+/* only when it changes what the user can do, or will within a week */
+function officeNotice(){
+ const {office_status:st,office_ends_on:end,read_only}=ME,days=end?daysTo(end):null,trial=st==='trial';
+ const after='يمكنك عرض ملفاتك وتنزيلها، ولا يمكنك الإضافة أو التعديل.';
+ let text='';
+ if(read_only)text=`${end&&days<0?(trial?'انتهت التجربة':'انتهى الاشتراك')+` في ${fmtDate(end)}. `:'حساب المكتب للقراءة فقط. '}${after}`;
+ else if(days!==null&&days<=7)text=`آخر يوم في ${trial?'التجربة':'الاشتراك'}: ${fmtDate(end)} (${days===0?'اليوم':days===1?'غداً':'بعد '+daysText(days)}). بعده ${after}`;
+ return text?`<div class="officenotice"><div class="callout warn" role="note">${esc(text)}</div></div>`:''}
 function buildShell(){
  SCREEN='';
  document.title=officeName();
@@ -55,7 +63,7 @@ function buildShell(){
  <div class="grow"></div><div class="menu"><button class="btn" aria-label="${esc(ME.name)}" aria-expanded="false" data-act="toggleUser">${icon('users',16)} <span class="uname">${esc(ME.name)}</span></button><div class="menu-pop" id="usermenu" hidden>
  <button data-act="openPassword">تغيير كلمة المرور</button><button data-act="logout">تسجيل الخروج</button></div></div><div class="menu"><button class="btn" aria-expanded="false" data-act="toggleNew">${icon('plus',16)} جديد</button><div class="menu-pop" id="newmenu" hidden>
  ${NEW_MENU.filter(x=>!x[3]||isAdmin()).map(([a,l,i])=>`<button data-act="${a}">${icon(i,16)} ${l}</button>`).join('')}</div></div></header>
- <main id="page"></main></div>`;
+ ${officeNotice()}<main id="page"></main></div>`;
 }
 /* rebuilds the sidebar and top bar after ME changes (own name, office name), then the page */
 function refreshShell(){buildShell();return renderPage()}

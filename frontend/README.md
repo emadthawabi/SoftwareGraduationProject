@@ -100,5 +100,12 @@ they are in the الإدارة sidebar group, and anyone else gets a «غير م
 - `tests/render_smoke.mjs` renders pages in Node against a running backend (see `tests/README.md`).
 
 ## Known limits of this build
-- User lists and select lists load at most 200 rows.
+- Lists show 100 rows and a «عرض المزيد» button; selects load every row, 200 per request.
 - The «غير مسموح» page is only a convenience: the API is what enforces admin rights.
+
+## Other pages
+- `owner/`: the owner pages (`/owner/`). They load `js/02-core.js` and nothing else of the office system. Login, cookie and
+  API (`/api/platform`) are their own. They must never show data of an office beyond its name, state and totals.
+- `site/`: the public pages (`/site/`), plain HTML with their own `site.css`. The system's name and phone number are in
+  `site.js`; the name is also in the HTML files. `privacy.html` and `terms.html` are drafts: a lawyer completes them before
+  the site is public. The pictures show sample data.

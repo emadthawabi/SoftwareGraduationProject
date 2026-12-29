@@ -22,7 +22,7 @@ A working reference for one table (العملاء) exists in this project. **Cop
 | `app/core/config.py` | `Settings` from environment. `jwt_secret` has no default and is required. |
 | `app/core/security.py` | `AuthContext(user_id, office_id, role)` and `get_auth`, which reads the `access_token` cookie. |
 | `app/db/base.py` | `Base` and `StandardMixin` (standard columns, see section 4). |
-| `app/db/session.py` | `get_db(auth)` opens the session and sets `app.office_id` for row-level security. This is the only place that opens a database session. |
+| `app/db/session.py` | `get_db(auth)` gives the request's session and sets `app.office_id` for row-level security. `OwnerSession` is not limited: only for the command line and tests, never in `app/api`. |
 | `app/models/*.py` | SQLAlchemy models. |
 | `app/schemas/*.py` | Pydantic: `XCreate`, `XUpdate` (all optional), `XOut` (hides `office_id`, `deleted_at`). |
 | `app/api/*.py` | Routers: list (with `q`, `limit`, `offset`), create, get, patch, soft delete. |
@@ -43,6 +43,9 @@ A working reference for one table (العملاء) exists in this project. **Cop
 10. **Migrations.** Never edit a migration that has already been applied. Add a new one. Always check that both upgrade and downgrade run.
 11. **Tests.** Every new endpoint gets tests, including: 401 without a token, validation error (422), another office gets 404, soft delete keeps the row.
 12. **Security rules (audit of 2026-12-29).** Every request checks the session, user and office in the database (`get_auth`). New passwords: 10 characters or more. Money changes lock first, then check, in the order written in `app/services/money_locks.py`. The frontend escapes every value with `esc()`, ids too. A new route or id field must be added to `tests/isolation_check.py`, which lets one office attack another through every route. `/docs` works only with `DOCS_ENABLED=true` in `.env`.
+13. **Long lists** use `pageRows()` and `moreRows()` in the frontend (100 rows, then a button). `allRows()` is only for selects and the tabs of one client.
+14. **The log** (`app/core/log.py`) never holds ids, search words or anything typed.
+15. **The platform** (`app/platform/`) has its own tables, login and database role (`<database>_platform`), which has no rights on clients, files or money. An office is `trial`, `active`, `read_only` or `suspended`; after `ends_on` it is read-only (`is_read_only`), never locked out. Changes sent by a read-only office are refused in `get_auth`.
 12. **Do not invent columns, tables or rules.** If the design does not say it, ask.
 
 ## 4. Standard columns (`StandardMixin`)
@@ -151,7 +154,7 @@ In this order, one step at a time, each with tests, and stop after each step for
 1. Finish the foundation: the real `Office` and `User` models (replace the stubs), and the `auth_sessions` model with its migration.
 2. Authentication endpoints: login (check password, apply lockout, set cookies), refresh (rotate), logout (revoke), change password (including the forced change), and أدمن endpoints to create and deactivate users.
 3. Audit writing, as a shared helper used by every endpoint.
-4. Row-level security: policies on the tables, an application database user with limited rights, and `set_config('app.office_id', ...)` per request (already started in `get_db`). **Postponed** (decided 2026-12-08): do it before deployment or before a second office is added, whichever comes first. Until then, offices are kept apart by the `office_id` filters in the code.
+4. Row-level security: **done 2026-12-29** (migrations 0007 and 0008). The web app works as a limited database role (`<database>_app`) that sees only the office in `app.office_id`. Every link between two office tables also checks the office (`app/db/same_office.py`). The command line and Alembic use the owner's connection (`OwnerSession`). A new table needs, in its migration: the second foreign keys, a GRANT and a policy; `tests/test_row_security.py` fails otherwise.
 5. `matters` plus `cases` (القضايا), following the العملاء pattern. Then the case children: `case_opps`, `stages`, `sessions`, `judgments`, `deadlines`.
 6. The shared children (`s_*`), then enforcement, office files, and finally invoices, receipts and allocations.
 
@@ -160,7 +163,7 @@ Add files gradually. Build only what the current step needs.
 ## 8. What NOT to build for now
 
 - Permissions and الأتعاب visibility. All lawyers are on the same level for now. Do not add role-based restrictions beyond "authenticated user of this office". Keep `role` stored, do not enforce differences.
-- More than one office, office switching, signup of new offices, a platform admin.
+- Office switching for one user, automatic signup, prices and online payment. (Several offices and the owner pages exist since 2026-12-29: `app/platform/`.)
 - Two-factor login.
 - Email of any kind: invitations, password reset, confirmation.
 - A database per office (design for it, do not build it).

@@ -17,7 +17,7 @@ from sqlalchemy import event, select
 
 from app.api import receipts as receipts_api
 from app.api.common import office_today
-from app.db.session import SessionLocal, engine
+from app.db.session import SessionLocal, engine, owner_engine
 from app.models.finance import InvoiceStatus, PaymentAllocation, PaymentMethod, Receipt
 from app.services import money_locks
 from tests.test_fee_installments import add as add_installment
@@ -62,17 +62,17 @@ def add_payment(db, world, **target):
 
 
 def waiting_for_a_lock() -> bool:
-    with engine.connect() as connection:
+    with owner_engine.connect() as connection:  # the app's role cannot see what others wait for
         return connection.exec_driver_sql(
             "SELECT count(*) FROM pg_stat_activity "
             "WHERE datname = current_database() AND wait_event_type = 'Lock'").scalar() > 0
 
 
-def while_held(hold, request):
+def while_held(world, hold, request):
     """Runs `hold` in an open transaction, sends `request`, commits once it waits. Returns the answer."""
     answers = []
     thread = threading.Thread(target=lambda: answers.append(request()), daemon=True)
-    with SessionLocal() as db:
+    with SessionLocal(info={"office_id": world.auth.office_id}) as db:
         hold(db)
         thread.start()
         deadline = time.monotonic() + 8
@@ -93,7 +93,7 @@ def test_cancel_waits_for_a_payment(world):
         money_locks.lock_invoice(db, world.auth, uuid.UUID(invoice["id"]))
         add_payment(db, world, invoice_line_id=uuid.UUID(invoice["lines"][0]["id"]))
 
-    answer = while_held(hold, lambda: world.client.post(f"/api/invoices/{invoice['id']}/cancel"))
+    answer = while_held(world, hold, lambda: world.client.post(f"/api/invoices/{invoice['id']}/cancel"))
     assert answer.status_code == 409, answer.text
 
 
@@ -104,7 +104,7 @@ def test_delete_draft_waits_for_issue_and_payment(world):
         money_locks.lock_invoice(db, world.auth, uuid.UUID(invoice["id"])).status = InvoiceStatus.issued
         add_payment(db, world, invoice_line_id=uuid.UUID(invoice["lines"][0]["id"]))
 
-    answer = while_held(hold, lambda: world.client.delete(f"/api/invoices/{invoice['id']}"))
+    answer = while_held(world, hold, lambda: world.client.delete(f"/api/invoices/{invoice['id']}"))
     assert answer.status_code == 409, answer.text
 
 
@@ -116,7 +116,7 @@ def test_line_change_waits_for_issue(world):
         db.flush()
 
     url = f"/api/invoice-lines/{invoice['lines'][0]['id']}"
-    answer = while_held(hold, lambda: world.client.patch(url, json={"amount": "999"}))
+    answer = while_held(world, hold, lambda: world.client.patch(url, json={"amount": "999"}))
     assert answer.status_code == 409, answer.text
 
 
@@ -132,7 +132,7 @@ def test_delete_waits_for_an_instalment_payment(world, url, detail):
         add_payment(db, world, fee_installment_id=uuid.UUID(item["id"]))
 
     url = url.format(item=item["id"], case=world.case["id"])
-    answer = while_held(hold, lambda: world.client.delete(url))
+    answer = while_held(world, hold, lambda: world.client.delete(url))
     assert (answer.status_code, answer.json()) == (409, {"detail": detail})
 
 
@@ -148,5 +148,5 @@ def test_release_waits_for_the_other_release(world):
         row.deleted_at = datetime.now(timezone.utc)
         db.flush()
 
-    answer = while_held(hold, lambda: world.client.delete(f"/api/allocations/{allocation_id}"))
+    answer = while_held(world, hold, lambda: world.client.delete(f"/api/allocations/{allocation_id}"))
     assert answer.status_code == 404, answer.text

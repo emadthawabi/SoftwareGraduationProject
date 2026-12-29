@@ -96,7 +96,9 @@ LABELS: dict[str, dict[str, str]] = {
         "closed": "مغلقة",
     },
     "OfficeStatus": {
+        "trial": "تجربة",
         "active": "فعّال",
+        "read_only": "قراءة فقط",
         "suspended": "موقوف",
     },
     "UserRole": {

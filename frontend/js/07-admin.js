@@ -10,7 +10,7 @@ Object.assign(ui.f,{users:{q:''},audit:{user:'',action:'',table:'',record:'',fro
 const forbiddenPage=()=>head({title:'غير مسموح'})+card('',empty('هذه الصفحة لمدير المكتب فقط.'));
 const adminOnly=page=>id=>isAdmin()?page(id):forbiddenPage();
 const notAdmin=()=>{if(isAdmin())return false;toast(ERR_DETAIL['Admin only'],'error');return true};
-const loadUsers=()=>cached('users',()=>api('GET','/api/users',{query:{limit:200}}));
+const loadUsers=()=>cached('users',()=>allRows('/api/users'));
 /* ===== users ===== */
 const isLocked=u=>!!u.locked_until&&new Date(u.locked_until)>new Date();
 const userState=u=>(u.is_active?'فعّال':badge('موقوف'))+
@@ -27,8 +27,8 @@ const USER_COLS=[
  {h:'الحالة',f:userState},
  {h:'آخر دخول',f:u=>dtTime(u.last_login_at),cls:'hide-m'},
  {h:'',f:u=>rowBtns('editUser','',u.id,userButtons(u))}];
-LIST.users=async()=>{const rows=keep(await api('GET','/api/users',{query:{q:ui.f.users.q,limit:200}}));
- return table(USER_COLS,rows,{emptyText:emptyList('لا يوجد مستخدمون مطابقون','users')})};
+LIST.users=async()=>{const rows=await pageRows('users','/api/users',{q:ui.f.users.q});
+ return table(USER_COLS,rows,{emptyText:emptyList('لا يوجد مستخدمون مطابقون','users')})+moreRows('users',rows)};
 PAGES.users=adminOnly(async()=>{const list=await LIST.users();
  return head({title:'المستخدمون',actions:`<button class="btn primary" data-act="newUser">${icon('plus',16)} مستخدم جديد</button>`})+
  `<section class="card"><div class="toolbar"><input type="search" placeholder="ابحث بالاسم أو البريد الإلكتروني" value="${esc(ui.f.users.q)}" data-input="filter" data-p="users" data-key="q"></div><div id="list">${list}</div></section>`});
@@ -73,7 +73,7 @@ ACT.activateUser=async d=>{if(notAdmin())return;
 /* ===== office settings ===== */
 PAGES.settings=adminOnly(async()=>{const o=keep(await api('GET','/api/office'));
  const info=card('بيانات المكتب',dl([['اسم المكتب',esc(o.name)],['الهاتف',o.phone?bdi(o.phone):''],['العنوان',esc(o.address||'')],
-  ['الحالة',state(lbl('OfficeStatus',o.status),o.status==='active'?'':'warn')],['تاريخ الإنشاء',dt(localDate(o.created_at))]]));
+  ['الحالة',state(lbl('OfficeStatus',o.status),['active','trial'].includes(o.status)?'':'warn')],...(o.ends_on?[['آخر يوم',dt(o.ends_on)]]:[]),['تاريخ الإنشاء',dt(localDate(o.created_at))]]));
  return head({title:'إعدادات المكتب',actions:`<button class="btn" data-act="editOfficeDetails" data-id="${esc(o.id)}">${icon('edit',16)} تعديل</button>`})+
   info});
 SCH.officeDetails=[{k:'name',l:'اسم المكتب',req:1,full:1},{k:'phone',l:'الهاتف',type:'tel'},{k:'address',l:'العنوان',full:1}];

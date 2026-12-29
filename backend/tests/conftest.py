@@ -1,4 +1,5 @@
 import atexit
+import importlib.util
 import os
 import shutil
 import tempfile
@@ -30,6 +31,16 @@ atexit.register(shutil.rmtree, os.environ["STORAGE_DIR"], ignore_errors=True)
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+@pytest.fixture(autouse=True, scope="session")
+def quick_password_hashes():
+    """The real hashes are slow on purpose (0.1 s and 64 MB each), which made up half of the test time."""
+    from argon2 import PasswordHasher
+
+    from app.core import security
+
+    security._hasher = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1)
+
+
 PASSWORD = "Correct-horse-1"
 BASE_URL = "https://testserver"
 
@@ -44,9 +55,16 @@ DATABASE_FUNCTIONS = (
 
 def reset_tables():
     from app.db.base import Base
-    from app.db.session import engine
+    from app.db.session import owner_engine as engine
+    from app.platform.models import PlatformBase
     import app.models  # noqa: F401
 
+    Base.metadata.info["ready"] = False
+    if engine.dialect.name == "sqlite":
+        engine.dispose()
+        TEST_DB.unlink(missing_ok=True)  # also what an interrupted run left
+        return
+    PlatformBase.metadata.drop_all(engine)
     Base.metadata.drop_all(engine)
     with engine.begin() as connection:
         connection.exec_driver_sql("DROP TABLE IF EXISTS alembic_version")
@@ -62,16 +80,49 @@ def fresh_rate_limit():
     rate_limit.reset()
 
 
+def protect_tables():
+    """The policies and rights of migrations 0008 and 0009, so every PostgreSQL test runs the app under them."""
+    from app.db.session import owner_engine
+
+    if owner_engine.dialect.name != "postgresql":
+        return
+    for name in ("0008_row_security", "0009_platform"):
+        path = ENV_FILE.parent / "migrations" / "versions" / f"{name}.py"
+        spec = importlib.util.spec_from_file_location(name, path)
+        migration = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(migration)
+        with owner_engine.begin() as connection:
+            for statement in migration.statements(owner_engine.url.database):
+                connection.exec_driver_sql(statement)
+
+
 @pytest.fixture
 def db_session():
     from app.db.base import Base
-    from app.db.session import SessionLocal, engine
+    from app.db.session import OwnerSession, owner_engine
+    from app.platform.models import PlatformBase
 
-    reset_tables()
-    Base.metadata.create_all(engine)
-    with SessionLocal() as session:
+    # Kept on the metadata: pytest can load this file twice, under two names.
+    if Base.metadata.info.get("ready"):  # much faster than making the tables again for each test
+        names = [table.name for base in (Base, PlatformBase) for table in base.metadata.sorted_tables]
+        with owner_engine.connect() as connection:
+            if owner_engine.dialect.name == "postgresql":
+                connection.exec_driver_sql(f"TRUNCATE {', '.join(names)}")
+            else:
+                connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+                for name in names:
+                    connection.exec_driver_sql(f"DELETE FROM {name}")
+            connection.commit()
+            if owner_engine.dialect.name == "sqlite":
+                connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+    else:
+        reset_tables()
+        Base.metadata.create_all(owner_engine)
+        PlatformBase.metadata.create_all(owner_engine)
+        protect_tables()
+        Base.metadata.info["ready"] = True
+    with OwnerSession() as session:  # the tests look at every office; the app itself cannot
         yield session
-    reset_tables()
 
 
 def make_office(db, name="مكتب الاختبار"):

@@ -7,17 +7,19 @@ Tables in this file:
 """
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, StandardMixin, text_enum
 
 
 class OfficeStatus(str, enum.Enum):
+    trial = "trial"          # تجربة
     active = "active"        # فعّال
-    suspended = "suspended"  # موقوف
+    read_only = "read_only"  # قراءة فقط
+    suspended = "suspended"  # موقوف: لا دخول
 
 
 class UserRole(str, enum.Enum):
@@ -40,7 +42,8 @@ class Office(Base):
     address: Mapped[str | None] = mapped_column(String(300))                      # العنوان
     status: Mapped[OfficeStatus] = mapped_column(
         text_enum(OfficeStatus), default=OfficeStatus.active, server_default=OfficeStatus.active.value
-    )                                                                             # الحالة (فعّال / موقوف)
+    )                                                                             # الحالة
+    ends_on: Mapped[date | None] = mapped_column(Date)                            # آخر يوم في التجربة أو الاشتراك
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())  # تاريخ الإنشاء
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

@@ -190,9 +190,8 @@ const CASE_COLS=[
  {h:'الجلسة القادمة',f:c=>c.next_session?dueTag(localDate(c.next_session.scheduled_at)):dash,cls:'hide-m'},
  {h:'الحالة',f:c=>statusBadge(c.status)+' '+archivedBadge(c)}];
 LIST.cases=async()=>{const f=ui.f.cases,archived=f.status==='archived';
- let rows=await api('GET','/api/cases',{query:{q:f.q,status:archived?'':f.status,archived:archived?'true':'',case_type:f.type,lawyer_id:f.lawyer,limit:200}});
- if(f.stage)rows=rows.filter(c=>c.current_stage?.level===f.stage);  // the API has no stage filter
- keep(rows);return table(CASE_COLS,rows,{go:c=>'case-'+c.id,emptyText:emptyList('لا توجد قضايا مطابقة','cases')})};
+ const rows=await pageRows('cases','/api/cases',{q:f.q,status:archived?'':f.status,archived:archived?'true':'',stage:f.stage,case_type:f.type,lawyer_id:f.lawyer});
+ return table(CASE_COLS,rows,{go:c=>'case-'+c.id,emptyText:emptyList('لا توجد قضايا مطابقة','cases')})+moreRows('cases',rows)};
 const FILTER_NAMES={status:'الحالة',stage:'المرحلة',type:'نوع القضية',lawyer:'المحامي',client_id:'العميل',matter_id:'الملف',
  method:'طريقة الدفع',unallocated:'التخصيص',category_id:'التصنيف',kind:'النوع'};
 const filterSelect=(page,key,options)=>`<select aria-label="${FILTER_NAMES[key]}" data-change="filter" data-p="${page}" data-key="${key}">${options.map(([v,l])=>`<option value="${esc(v)}" ${ui.f[page][key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
@@ -262,7 +261,7 @@ const loadJudgments=async stages=>(await Promise.all(stages.map(s=>api('GET',`/a
 const CASE_EXTRA={
  overview:async d=>({fin:await api('GET',`/api/matters/${d.c.id}/finance`)}),
  finance:async d=>{const m=`/api/matters/${d.c.id}`;
-  const [fin,exps,inst,invs]=await Promise.all([api('GET',m+'/finance'),api('GET',m+'/expenses'),api('GET',m+'/fee-installments'),api('GET','/api/invoices',{query:{matter_id:d.c.id,limit:200}})]);
+  const [fin,exps,inst,invs]=await Promise.all([api('GET',m+'/finance'),api('GET',m+'/expenses'),api('GET',m+'/fee-installments'),allRows('/api/invoices',{matter_id:d.c.id})]);
   return {fin,exps,inst,invs}},
  stages:async d=>{const [mcl,mlw]=await Promise.all([api('GET',`/api/matters/${d.c.id}/clients`),api('GET',`/api/matters/${d.c.id}/lawyers`),loadClients()]);return {mcl,mlw}},
  judgments:async d=>({jud:await loadJudgments(d.stages)}),

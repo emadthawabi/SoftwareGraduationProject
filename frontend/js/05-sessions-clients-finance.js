@@ -83,13 +83,13 @@ FORM.postponeSession=async(v,d,f)=>{const s=ROWS.get(d.id);busy(f,true);
 function sessionGroups(rows){
  const n=s=>daysTo(localDate(s.scheduled_at));
  const groups=[['اليوم وغداً',rows.filter(s=>n(s)<=1)],['خلال 7 أيام',rows.filter(s=>n(s)>1&&n(s)<=7)],['لاحقاً',rows.filter(s=>n(s)>7)]];
- const title=new Map(groups.flatMap(([t,a])=>a.map(s=>[s,`${t} (${a.length})`])));
+ const title=new Map(groups.flatMap(([t,a])=>a.map(s=>[s,`${t} (${a.length}${rows.more&&a.at(-1)===rows.at(-1)?' أو أكثر':''})`])));
  return sessionTable(groups.flatMap(g=>g[1]),{caseCol:true,group:s=>title.get(s)});
 }
 LIST.sessions=async()=>{const f=ui.f.sessions;
- const rows=keep(await api('GET','/api/sessions',{query:{when:f.when,status:f.status,limit:200}}));
+ const rows=await pageRows('sessions','/api/sessions',{when:f.when,status:f.status});
  if(!rows.length)return empty(emptyList('لا توجد جلسات','sessions'));
- return f.when==='upcoming'?sessionGroups(rows):sessionTable(rows,{caseCol:true})};
+ return (f.when==='upcoming'?sessionGroups(rows):sessionTable(rows,{caseCol:true}))+moreRows('sessions',rows)};
 PAGES.sessions=async()=>{await loadDirectory();const list=await LIST.sessions();
  const toolbar=seg('sessWhen',[['upcoming','القادمة'],['past','السابقة'],['all','الكل']],ui.f.sessions.when)+filterSelect('sessions','status',optsBlank('SessionStatus','كل الحالات'));
  return head({title:'الجلسات',actions:`<button class="btn primary" data-act="newSession">${icon('plus',16)} جلسة جديدة</button>`})+`<section class="card"><div class="toolbar">${toolbar}</div><div id="list">${list}</div></section>`};
@@ -103,7 +103,7 @@ const CLIENT_COLS=[{h:'العميل',f:c=>`<div class="cell-title">${esc(c.name)
  {h:'الأتعاب المتفق عليها',f:c=>money(c.agreed_fees),cls:'n'},
  {h:'المستحق',f:c=>money(c.invoice_due),cls:'n'},
  {h:'',f:c=>rowBtns('editClient','delClient',c.id)}];
-LIST.clients=async()=>{const rows=keep(await api('GET','/api/clients',{query:{q:ui.f.clients.q,limit:200}}));return table(CLIENT_COLS,rows,{go:c=>'client-'+c.id,emptyText:emptyList('لا يوجد عملاء مطابقون','clients')})};
+LIST.clients=async()=>{const rows=await pageRows('clients','/api/clients',{q:ui.f.clients.q});return table(CLIENT_COLS,rows,{go:c=>'client-'+c.id,emptyText:emptyList('لا يوجد عملاء مطابقون','clients')})+moreRows('clients',rows)};
 PAGES.clients=async()=>{const list=await LIST.clients();
  return head({title:'العملاء',actions:`<button class="btn primary" data-act="newClient">${icon('plus',16)} عميل جديد</button>`})+`<section class="card"><div class="toolbar"><input type="search" placeholder="ابحث بالاسم أو الهاتف أو رقم الهوية" value="${esc(ui.f.clients.q)}" data-input="filter" data-p="clients" data-key="q"></div><div id="list">${list}</div></section>`};
 ACT.newClient=()=>openDrawer('عميل جديد','saveClient',SCH.client,{type:'individual'},'',{btn:'إضافة العميل'});
@@ -127,9 +127,9 @@ const clientReceiptsCard=(c,f,rows)=>card('مقبوضات العميل',
  `<div class="cb muted">المقبوض ${money(f.received)}، غير المخصّص ${money(f.unallocated)}</div>`+receiptTable(rows,{clientCol:false}),
  {pad:false,actions:`<button class="btn sm" data-act="newReceipt" data-client="${esc(c.id)}">${icon('plus',14)} مقبوض جديد</button>`});
 async function loadClient(id){
- const q={query:{client_id:id,limit:200}},base=`/api/clients/${id}`;
- return Promise.all([api('GET',base),api('GET',base+'/finance'),api('GET','/api/cases',q),api('GET','/api/invoices',q),
-  api('GET','/api/execs',q),api('GET','/api/office-files',q),api('GET',base+'/attachments'),api('GET','/api/receipts',q)]);
+ const q={client_id:id},base=`/api/clients/${id}`;
+ return Promise.all([api('GET',base),api('GET',base+'/finance'),allRows('/api/cases',q),allRows('/api/invoices',q),
+  allRows('/api/execs',q),allRows('/api/office-files',q),api('GET',base+'/attachments'),allRows('/api/receipts',q)]);
 }
 PAGES.client=async id=>{
  let data;
@@ -154,8 +154,7 @@ TABS_DEFAULT.expenses='office';   // #expenses keeps its tab in ui.tab.expenses 
    drawer/list needs it, so a file created a minute ago is offered (cases come from the shared 'cases' cache) */
 let MATTER_CHOICES=[];  // [{id,type,label}]
 async function loadMatterChoices(){
- const [cases,execs,offices]=await Promise.all([loadCaseOpts(),api('GET','/api/execs',{query:{limit:200}}),
-  api('GET','/api/office-files',{query:{limit:200}})]);
+ const [cases,execs,offices]=await Promise.all([loadCaseOpts(),allRows('/api/execs'),allRows('/api/office-files')]);
  const row=type=>m=>({id:m.id,type,label:`${m.title} (${m.internal_no})`});
  MATTER_CHOICES=[...cases.map(row('case')),...execs.map(row('enforcement')),...offices.map(row('office'))];
  return MATTER_CHOICES;
@@ -223,8 +222,8 @@ const INVOICE_LIST_COLS=[
  {h:'الحالة',f:i=>invoiceBadge(i)}];
 LIST.invoices=async()=>{const f=ui.f.invoices;
  // a payment-status filter shows issued invoices only: drafts and cancelled ones are not owed
- const rows=keep(await api('GET','/api/invoices',{query:{status:f.payment_status?'issued':f.status,payment_status:f.payment_status,client_id:f.client_id,matter_id:f.matter_id,q:f.q,limit:200}}));
- return table(INVOICE_LIST_COLS,rows,{go:i=>'invoice-'+i.id,emptyText:emptyList('لا توجد فواتير مطابقة','invoices')})};
+ const rows=await pageRows('invoices','/api/invoices',{status:f.payment_status?'issued':f.status,payment_status:f.payment_status,client_id:f.client_id,matter_id:f.matter_id,q:f.q});
+ return table(INVOICE_LIST_COLS,rows,{go:i=>'invoice-'+i.id,emptyText:emptyList('لا توجد فواتير مطابقة','invoices')})+moreRows('invoices',rows)};
 PAGES.invoices=async()=>{
  const [s,list]=await Promise.all([api('GET','/api/invoices/summary'),LIST.invoices(),loadClients(),loadMatterChoices()]);
  const f=ui.f.invoices;
@@ -359,7 +358,8 @@ function receiptTable(rows,{clientCol=true,emptyText='لا توجد مقبوضا
   {h:'المستلم',f:r=>esc(r.received_by_name||'—'),cls:'hide-m'},
   {h:'الحالة',f:receiptBadge}],rows,{go:r=>'receipt-'+r.id,emptyText});
 }
-LIST.receipts=async()=>receiptTable(keep(await api('GET','/api/receipts',{query:{...ui.f.receipts,limit:200}})),{emptyText:emptyList('لا توجد مقبوضات مطابقة','receipts')});
+LIST.receipts=async()=>{const rows=await pageRows('receipts','/api/receipts',ui.f.receipts);
+ return receiptTable(rows,{emptyText:emptyList('لا توجد مقبوضات مطابقة','receipts')})+moreRows('receipts',rows)};
 PAGES.receipts=async()=>{
  const [list]=await Promise.all([LIST.receipts(),loadClients()]);
  const toolbar=filterSelect('receipts','client_id',clientOpts('كل العملاء'))+
@@ -406,7 +406,7 @@ PAGES.receipt=async id=>{
 const NO_TARGET=['','بدون تخصيص الآن'];
 /* what this client still owes: issued invoices (and their lines when there are several) and untied instalments */
 async function loadTargets(client){
- const [invs,files]=await Promise.all([api('GET','/api/invoices',{query:{client_id:client,status:'issued',limit:200}}),
+ const [invs,files]=await Promise.all([allRows('/api/invoices',{client_id:client,status:'issued'}),
   api('GET',`/api/clients/${client}/matters`)]);
  const inst=(await Promise.all(files.map(m=>api('GET',`/api/matters/${m.id}/fee-installments`)
   .then(rows=>rows.map(x=>({...x,file:m})))))).flat();
@@ -503,8 +503,8 @@ function expenseCols(tab){
 }
 const expenseTab=()=>ui.tab.expenses==='matters'?'matters':'office';
 LIST.expenses=async()=>{const tab=expenseTab(),f=ui.f.expenses;
- const rows=keep(await api('GET','/api/expenses',{query:{scope:tab,q:f.q,category_id:f.category_id,kind:f.kind,from:f.from,to:f.to,limit:200}}));
- return table(expenseCols(tab),rows,{go:x=>tab==='matters'?matterGo(x.matter_type,x.matter_id):'',emptyText:emptyList(tab==='office'?'لا توجد مصاريف للمكتب':'لا توجد مصاريف على الملفات','expenses')})};
+ const rows=await pageRows('expenses','/api/expenses',{scope:tab,q:f.q,category_id:f.category_id,kind:f.kind,from:f.from,to:f.to});
+ return table(expenseCols(tab),rows,{go:x=>tab==='matters'?matterGo(x.matter_type,x.matter_id):'',emptyText:emptyList(tab==='office'?'لا توجد مصاريف للمكتب':'لا توجد مصاريف على الملفات','expenses')})+moreRows('expenses',rows)};
 PAGES.expenses=async()=>{
  const [s,list]=await Promise.all([api('GET','/api/expenses/summary'),LIST.expenses(),loadLists('expense_category')]);
  const tab=expenseTab(),f=ui.f.expenses;
