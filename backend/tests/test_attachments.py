@@ -54,12 +54,14 @@ def test_upload_to_file_and_client(lawyer_client):
     case = create_case(lawyer_client)
     person = create_person(lawyer_client)
     first = add(lawyer_client, f"/api/matters/{case['id']}/attachments", name="وكالة.pdf")
-    second = add(lawyer_client, data={"matter_id": case["id"]}, name="بينات.jpg", content_type="image/jpeg")
+    second = add(lawyer_client, data={"matter_id": case["id"]}, name="بينات.jpg", content_type="image/jpeg",
+                 content=b"\xff\xd8\xff photo")
     assert first["matter_id"] == case["id"] and second["mime_type"] == "image/jpeg"
     assert second["matter_title"] == case["title"] and second["matter_type"] == "case"
     listed = lawyer_client.get(f"/api/matters/{case['id']}/attachments").json()
     assert {x["id"] for x in listed} == {first["id"], second["id"]}
-    card = add(lawyer_client, f"/api/clients/{person['id']}/attachments", name="هوية.png", content_type="image/png")
+    card = add(lawyer_client, f"/api/clients/{person['id']}/attachments", name="هوية.png", content_type="image/png",
+               content=b"\x89PNG\r\n\x1a\n card")
     assert card["client_id"] == person["id"]
     assert [x["id"] for x in lawyer_client.get(f"/api/clients/{person['id']}/attachments").json()] == [card["id"]]
     assert lawyer_client.get("/api/attachments?q=هوية").json()[0]["client_name"] == person["name"]
@@ -86,8 +88,8 @@ def test_file_type_and_name_rules(lawyer_client, db_session):
 
 def test_size_limit(lawyer_client, monkeypatch, seed):
     monkeypatch.setattr(settings, "max_upload_mb", 1)
-    assert upload(lawyer_client, content=b"x" * (1024 * 1024)).status_code == 201
-    response = upload(lawyer_client, content=b"x" * (1024 * 1024 + 1))
+    assert upload(lawyer_client, content=b"%PDF-" + b"x" * (1024 * 1024 - 5)).status_code == 201
+    response = upload(lawyer_client, content=b"%PDF-" + b"x" * (1024 * 1024 - 4))
     assert response.status_code == 413
     folder = Path(settings.storage_dir) / str(seed["office"].id)
     assert not [f for f in folder.iterdir() if f.name.endswith(".part")]
@@ -104,7 +106,7 @@ def test_download(lawyer_client):
     assert response.headers["x-content-type-options"] == "nosniff"
     inline = lawyer_client.get(f"/api/attachments/{pdf['id']}/file?inline=true")
     assert inline.headers["content-disposition"].startswith("inline;")
-    word = add(lawyer_client, name="عقد.docx", content=b"PK fake docx")
+    word = add(lawyer_client, name="عقد.docx", content=b"PK\x03\x04 fake docx")
     forced = lawyer_client.get(f"/api/attachments/{word['id']}/file?inline=true")
     assert forced.headers["content-disposition"].startswith("attachment;")
     text = add(lawyer_client, name="ملاحظات.txt", content="ملاحظة".encode())
@@ -197,3 +199,68 @@ def test_other_office_cannot_see_or_change(lawyer_client, other_client):
     assert upload(other_client, f"/api/matters/{case['id']}/attachments").status_code == 404
     assert upload(other_client, f"/api/clients/{person['id']}/attachments").status_code == 404
     assert upload(other_client, data={"matter_id": case["id"]}).status_code == 404
+
+
+GOOD_STARTS = {
+    "a.pdf": b"%PDF-1.7 x", "a.jpg": b"\xff\xd8\xff\xe0 x", "a.jpeg": b"\xff\xd8\xff\xe1 x",
+    "a.png": b"\x89PNG\r\n\x1a\n x", "a.webp": b"RIFF\x00\x00\x00\x00WEBPVP8 ", "a.heic": b"\x00\x00\x00\x18ftypheic x",
+    "a.docx": b"PK\x03\x04 x", "a.xlsx": b"PK\x03\x04 x", "a.doc": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 x",
+    "a.xls": b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 x", "a.txt": "\ufeffملاحظة\r\n".encode(),
+}
+
+
+def office_files(seed) -> list[Path]:
+    folder = Path(settings.storage_dir) / str(seed["office"].id)
+    return list(folder.iterdir()) if folder.is_dir() else []
+
+
+def test_each_type_is_accepted_with_its_own_content(lawyer_client):
+    for name, content in GOOD_STARTS.items():
+        assert upload(lawyer_client, name=name, content=content).status_code == 201, name
+
+
+def test_content_that_does_not_match_the_name_is_refused(lawyer_client, seed):
+    html = b"<html><script>alert(1)</script></html>"
+    for name in GOOD_STARTS:
+        if name != "a.txt":
+            response = upload(lawyer_client, name=name, content=html)
+            assert response.status_code == 415, name
+            assert response.json()["detail"] == "The file content does not match its type"
+    for content in (b"a\x00b", b"\xff\xfe\x00"):
+        assert upload(lawyer_client, name="a.txt", content=content).status_code == 415, content
+    assert office_files(seed) == []
+    # older Arabic text files are not UTF-8
+    assert upload(lawyer_client, name="a.txt", content="نص".encode("cp1256")).status_code == 201
+
+
+def test_the_demo_files_pass(lawyer_client):
+    from app.demo_seed import tiny_pdf, tiny_png
+
+    assert upload(lawyer_client, name="a.pdf", content=tiny_pdf("x")).status_code == 201
+    assert upload(lawyer_client, name="a.png", content=tiny_png()).status_code == 201
+
+
+def test_office_quota_counts_deleted_files(lawyer_client, other_client, monkeypatch, seed):
+    monkeypatch.setattr(settings, "office_storage_mb", 1)
+    content = b"%PDF-" + b"x" * (700 * 1024)
+    first = add(lawyer_client, content=content)
+    assert lawyer_client.delete(f"/api/attachments/{first['id']}").status_code == 204
+    response = upload(lawyer_client, content=content)
+    assert response.status_code == 413
+    assert response.json()["detail"] == "The office has no storage space left"
+    assert [f.name for f in office_files(seed)] == [first["id"]]
+    assert upload(other_client, content=content).status_code == 201  # each office has its own
+
+
+def test_no_upload_when_the_disk_is_nearly_full(lawyer_client, monkeypatch, seed):
+    monkeypatch.setattr(settings, "min_free_disk_mb", 10**12)
+    response = upload(lawyer_client)
+    assert response.status_code == 507 and response.json()["detail"] == "The server is out of storage space"
+    assert office_files(seed) == []
+
+
+def test_the_file_is_on_disk_before_the_row(lawyer_client, monkeypatch):
+    synced = []
+    monkeypatch.setattr("os.fsync", synced.append)
+    add(lawyer_client)
+    assert len(synced) == 1

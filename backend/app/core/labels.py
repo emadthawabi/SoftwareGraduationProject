@@ -9,6 +9,8 @@ LABELS: dict[str, dict[str, str]] = {
         "archive": "أرشفة",
         "login_success": "دخول ناجح",
         "login_failure": "دخول فاشل",
+        "logout": "تسجيل خروج",
+        "token_reuse": "إعادة استخدام رمز دخول",
     },
     "CaseType": {
         "personal_status": "أحوال شخصية",

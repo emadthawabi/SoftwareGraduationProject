@@ -69,7 +69,8 @@ def test_login_events_are_audited(anon, db_session, seed):
     assert AuditAction.login_success in actions
 
 
-def test_refresh_rotates_and_reuse_logs_out_everywhere(lawyer_client):
+def test_refresh_rotates_and_reuse_logs_out_everywhere(lawyer_client, monkeypatch):
+    monkeypatch.setattr(settings, "refresh_grace_seconds", 0)
     old_refresh = cookie(lawyer_client, "refresh_token")
     response = lawyer_client.post("/api/auth/refresh")
     assert response.status_code == 200

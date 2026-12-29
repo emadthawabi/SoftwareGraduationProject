@@ -216,11 +216,13 @@ def update_session(
     session = load_session(db, auth, session_id)
     before = snapshot(session)
     changes = body.model_dump(exclude_unset=True)
-    apply_changes(session, changes, auth)
-    check_session(db, auth, session, set(changes))
-    if "minutes_attachment_id" in changes:
-        check_attachment(db, auth, session.minutes_attachment_id, case_id_of(db, session.stage_id),
-                         "minutes_attachment_id")
+    # the checks query the database; without this SQLAlchemy would write the unchecked ids first (a 500)
+    with db.no_autoflush:
+        apply_changes(session, changes, auth)
+        check_session(db, auth, session, set(changes))
+        if "minutes_attachment_id" in changes:
+            check_attachment(db, auth, session.minutes_attachment_id, case_id_of(db, session.stage_id),
+                             "minutes_attachment_id")
     audit_update(db, auth, session, before)
     db.commit()
     db.refresh(session)
@@ -290,11 +292,13 @@ def update_judgment(
     judgment = load_judgment(db, auth, judgment_id)
     before = snapshot(judgment)
     changes = body.model_dump(exclude_unset=True)
-    apply_changes(judgment, changes, auth)
-    check_judgment(judgment)
-    if "copy_attachment_id" in changes:
-        check_attachment(db, auth, judgment.copy_attachment_id, case_id_of(db, judgment.stage_id),
-                         "copy_attachment_id")
+    # the checks query the database; without this SQLAlchemy would write the unchecked ids first (a 500)
+    with db.no_autoflush:
+        apply_changes(judgment, changes, auth)
+        check_judgment(judgment)
+        if "copy_attachment_id" in changes:
+            check_attachment(db, auth, judgment.copy_attachment_id, case_id_of(db, judgment.stage_id),
+                             "copy_attachment_id")
     audit_update(db, auth, judgment, before)
     db.commit()
     db.refresh(judgment)

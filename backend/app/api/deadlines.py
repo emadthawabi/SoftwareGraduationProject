@@ -149,16 +149,18 @@ def update_deadline(
         raise unprocessable("status can only be set to closed; use verify to approve a date")
     before = snapshot(deadline)
     inputs_changed = any(k in changes and changes[k] != getattr(deadline, k) for k in CALCULATION_INPUTS)
-    apply_changes(deadline, changes, auth)
-    if inputs_changed:
-        deadline.calculated_on = calculate(deadline.starts_on, deadline.duration_days)
-        deadline.approved_on = None
-        deadline.verified_by_id = None
-        deadline.change_reason = None
-        if deadline.status == DeadlineStatus.verified:
-            deadline.status = DeadlineStatus.calculated
-    if "judgment_id" in changes:
-        check_judgment(db, auth, deadline)
+    # the checks query the database; without this SQLAlchemy would write the unchecked ids first (a 500)
+    with db.no_autoflush:
+        apply_changes(deadline, changes, auth)
+        if inputs_changed:
+            deadline.calculated_on = calculate(deadline.starts_on, deadline.duration_days)
+            deadline.approved_on = None
+            deadline.verified_by_id = None
+            deadline.change_reason = None
+            if deadline.status == DeadlineStatus.verified:
+                deadline.status = DeadlineStatus.calculated
+        if "judgment_id" in changes:
+            check_judgment(db, auth, deadline)
     audit_update(db, auth, deadline, before)
     db.commit()
     db.refresh(deadline)

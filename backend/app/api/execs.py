@@ -37,6 +37,7 @@ from app.schemas.execs import (
     ExecSummary,
     ExecUpdate,
 )
+from app.services import money_locks
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
 from app.services.execs import debtor_names, money, money_totals, remaining
 from app.services.matter_summary import last_procedures, next_tasks
@@ -268,7 +269,9 @@ def delete_exec(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    money_locks.lock_matters(db, auth, [exec_id])
     matter, detail = load_exec(db, auth, exec_id)
+    money_locks.refuse_if_money(db, auth, matter.id)
     soft_delete(db, auth, detail)
     soft_delete(db, auth, matter)
     db.commit()

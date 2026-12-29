@@ -39,7 +39,7 @@ JWT_SECRET=change-me-to-a-long-random-string-at-least-32-characters
     pip install -r requirements.txt
     cp .env.example .env            # then edit the values
     alembic upgrade head            # creates the tables in PostgreSQL
-    uvicorn app.main:app --reload   # API docs at http://127.0.0.1:8000/docs
+    uvicorn app.main:app --reload   # API docs at /docs, only with DOCS_ENABLED=true in .env
     pytest                          # runs the tests (SQLite, no PostgreSQL needed)
 
 Layout

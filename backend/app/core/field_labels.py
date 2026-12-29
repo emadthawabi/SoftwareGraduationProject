@@ -59,6 +59,8 @@ FIELD_LABELS: dict[str, dict[str, str]] = {
         "created_at": "تاريخ الإنشاء",
         "expires_at": "تاريخ الانتهاء",
         "revoked_at": "تاريخ الإلغاء",
+        "revoked_reason": "سبب الإلغاء",
+        "started_at": "بداية الدخول",
         "user_agent": "المتصفح / الجهاز",
         "ip_address": "عنوان IP",
     },

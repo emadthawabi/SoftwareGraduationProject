@@ -20,6 +20,7 @@ from app.schemas.matter_people import (
     MatterLawyerOut,
     MatterLawyerUpdate,
 )
+from app.services import money_locks
 from app.services.audit import audit_create, audit_update, snapshot
 from app.services.matter_people import current_principal_clients, current_principal_lawyers
 
@@ -199,9 +200,11 @@ def remove_matter_client(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    money_locks.lock_matters(db, auth, [matter_id])
     load_matter(db, auth, matter_id)
     link = active_link(db, auth, MatterClient, matter_id, MatterClient.client_id, client_id,
                        "Client not linked to this file")
+    money_locks.refuse_unlink_with_money(db, auth, matter_id, client_id)
     soft_delete(db, auth, link)
     db.commit()
 

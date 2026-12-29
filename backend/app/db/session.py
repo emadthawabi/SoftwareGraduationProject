@@ -5,9 +5,10 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
-from app.core.security import AuthContext, get_auth
+from app.core.security import AuthContext, get_auth, request_session
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+# hide_parameters: error logs must not hold client data or password hashes
+engine = create_engine(settings.database_url, pool_pre_ping=True, hide_parameters=True)
 SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 
@@ -24,9 +25,9 @@ def _set_office(session, _transaction, connection):
         connection.execute(text("SELECT set_config('app.office_id', :v, true)"), {"v": str(office_id)})
 
 
-def get_db(auth: AuthContext = Depends(get_auth)) -> Iterator[Session]:
-    with SessionLocal(info={"office_id": auth.office_id}) as session:
-        yield session
+def get_db(auth: AuthContext = Depends(get_auth), session: Session = Depends(request_session)) -> Session:
+    session.info["office_id"] = auth.office_id
+    return session
 
 
 def get_public_db() -> Iterator[Session]:

@@ -10,7 +10,7 @@ async function startApp(){
  }catch(e){fail(e)}
 }
 async function boot(){
- try{ME=await api('GET','/api/auth/me')}
+ try{setUser(await api('GET','/api/auth/me'))}
  catch(e){if(!e.handled)showLogin(errorText(e));return}
  await startApp();
 }

@@ -13,6 +13,7 @@ from app.models.finance import Invoice, InvoiceStatus
 from app.models.matter import Matter, MatterType
 from app.models.shared import MatterClient
 from app.schemas.client import ClientCreate, ClientOut, ClientRow, ClientUpdate
+from app.services import money_locks
 from app.services.audit import audit_create, audit_update, snapshot
 from app.services.execs import ZERO, money
 from app.services.finance import invoice_paid_expr, invoice_total_expr
@@ -115,13 +116,16 @@ def delete_client(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    money_locks.lock_client(db, auth, client_id)
     client = get_or_404(db, auth, Client, client_id, "Client not found")
     linked = db.scalar(
         select(MatterClient.id)
         .join(Matter, Matter.id == MatterClient.matter_id)
-        .where(MatterClient.client_id == client.id, MatterClient.deleted_at.is_(None), Matter.deleted_at.is_(None))
+        .where(MatterClient.office_id == auth.office_id, MatterClient.client_id == client.id,
+               MatterClient.deleted_at.is_(None), Matter.deleted_at.is_(None))
     )
     if linked is not None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Client is linked to a file; unlink it first")
+    money_locks.refuse_client_delete_with_money(db, auth, client.id)
     soft_delete(db, auth, client)
     db.commit()

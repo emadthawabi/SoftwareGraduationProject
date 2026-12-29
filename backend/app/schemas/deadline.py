@@ -4,7 +4,7 @@ from datetime import date, datetime
 from pydantic import Field, computed_field
 
 from app.models.case import DeadlineKind, DeadlineStatus
-from app.schemas.common import InModel, LongText, OutModel, PatchModel
+from app.schemas.common import Day, InModel, LongText, OutModel, PatchModel
 
 
 class DeadlineCreate(InModel):
@@ -12,7 +12,7 @@ class DeadlineCreate(InModel):
     judgment_id: uuid.UUID | None = None
     affected_party: str | None = Field(default=None, max_length=200)
     trigger_event: str | None = Field(default=None, max_length=300)
-    starts_on: date | None = None
+    starts_on: Day | None = None
     duration_days: int | None = Field(default=None, ge=1, le=3650)
     legal_basis: LongText | None = None
 
@@ -24,14 +24,14 @@ class DeadlineUpdate(PatchModel):
     judgment_id: uuid.UUID | None = None
     affected_party: str | None = Field(default=None, max_length=200)
     trigger_event: str | None = Field(default=None, max_length=300)
-    starts_on: date | None = None
+    starts_on: Day | None = None
     duration_days: int | None = Field(default=None, ge=1, le=3650)
     legal_basis: LongText | None = None
     status: DeadlineStatus | None = None
 
 
 class DeadlineVerify(InModel):
-    approved_on: date
+    approved_on: Day
     change_reason: LongText | None = None
 
 

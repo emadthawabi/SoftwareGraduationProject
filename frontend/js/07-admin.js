@@ -15,7 +15,7 @@ const loadUsers=()=>cached('users',()=>api('GET','/api/users',{query:{limit:200}
 const isLocked=u=>!!u.locked_until&&new Date(u.locked_until)>new Date();
 const userState=u=>(u.is_active?'فعّال':badge('موقوف'))+
  (u.must_change_password?' '+badge('بانتظار تغيير كلمة المرور','warn'):'')+(isLocked(u)?' '+badge('مقفل مؤقتاً','bad'):'');
-const userBtn=(act,id,label)=>`<button class="btn ghost sm" data-act="${act}" data-id="${id}">${label}</button>`;
+const userBtn=(act,id,label)=>`<button class="btn ghost sm" data-act="${act}" data-id="${esc(id)}">${label}</button>`;
 /* resetting your own password would end your own login: use "تغيير كلمة المرور" in the user menu instead */
 const userButtons=u=>(u.id===ME.id?'':userBtn('resetUserPassword',u.id,'كلمة مرور مؤقتة'))+
  (!u.is_active?userBtn('activateUser',u.id,'تفعيل'):(isLocked(u)?userBtn('activateUser',u.id,'فك القفل'):'')+userBtn('deactivateUser',u.id,'إيقاف'));
@@ -35,14 +35,13 @@ PAGES.users=adminOnly(async()=>{const list=await LIST.users();
 const USER_EDIT_FIELDS=[{k:'name',l:'الاسم',req:1,full:1},{k:'phone',l:'الهاتف',type:'tel'},
  {k:'role',l:'الدور',type:'select',opts:()=>opts('UserRole'),req:1},{k:'license_no',l:'رقم ترخيص المحاماة'}];
 SCH.userNew=[USER_EDIT_FIELDS[0],{k:'email',l:'البريد الإلكتروني',type:'email',req:1,ac:'off'},...USER_EDIT_FIELDS.slice(1),
- {k:'temporary_password',ac:'off',l:'كلمة مرور مؤقتة (8 أحرف على الأقل)',req:1,full:1}];
+ {k:'temporary_password',ac:'off',l:'كلمة مرور مؤقتة (10 أحرف على الأقل)',req:1,full:1}];
 SCH.userEdit=USER_EDIT_FIELDS;
-const PASSWORD_MIN=8;
 ACT.newUser=()=>{if(notAdmin())return;openDrawer('مستخدم جديد','saveUser',SCH.userNew,{role:'lawyer'},'',{btn:'إضافة المستخدم'})};
-ACT.editUser=d=>{if(notAdmin())return;openDrawer('تعديل المستخدم','saveUser',SCH.userEdit,ROWS.get(d.id),`data-id="${d.id}"`)};
+ACT.editUser=d=>{if(notAdmin())return;openDrawer('تعديل المستخدم','saveUser',SCH.userEdit,ROWS.get(d.id),`data-id="${esc(d.id)}"`)};
 FORM.saveUser=async(v,d,f)=>{
  if(notAdmin())return;
- if(!d.id&&v.temporary_password.length<PASSWORD_MIN)return rejectField(f,'temporary_password','كلمة المرور المؤقتة 8 أحرف على الأقل');
+ if(!d.id&&v.temporary_password.length<PASSWORD_MIN)return rejectField(f,'temporary_password',`كلمة المرور المؤقتة ${PASSWORD_MIN} أحرف على الأقل`);
  busy(f,true);
  try{
   const schema=d.id?SCH.userEdit:SCH.userNew;
@@ -54,10 +53,10 @@ FORM.saveUser=async(v,d,f)=>{
  }catch(e){fail(e)}
  finally{busy(f,false)}};
 ACT.resetUserPassword=d=>{if(notAdmin())return;
- openDrawer('كلمة مرور مؤقتة: '+ROWS.get(d.id).name,'saveUserPassword',[{k:'temporary_password',ac:'off',l:'كلمة المرور المؤقتة الجديدة (8 أحرف على الأقل)',req:1,full:1}],{},`data-id="${d.id}"`,{btn:'تعيين كلمة المرور'})};
+ openDrawer('كلمة مرور مؤقتة: '+ROWS.get(d.id).name,'saveUserPassword',[{k:'temporary_password',ac:'off',l:'كلمة المرور المؤقتة الجديدة (10 أحرف على الأقل)',req:1,full:1}],{},`data-id="${esc(d.id)}"`,{btn:'تعيين كلمة المرور'})};
 FORM.saveUserPassword=async(v,d,f)=>{
  if(notAdmin())return;
- if(v.temporary_password.length<PASSWORD_MIN)return rejectField(f,'temporary_password','كلمة المرور المؤقتة 8 أحرف على الأقل');
+ if(v.temporary_password.length<PASSWORD_MIN)return rejectField(f,'temporary_password',`كلمة المرور المؤقتة ${PASSWORD_MIN} أحرف على الأقل`);
  busy(f,true);
  try{
   await api('POST',`/api/users/${d.id}/reset-password`,{body:{temporary_password:v.temporary_password}});
@@ -75,7 +74,7 @@ ACT.activateUser=async d=>{if(notAdmin())return;
 PAGES.settings=adminOnly(async()=>{const o=keep(await api('GET','/api/office'));
  const info=card('بيانات المكتب',dl([['اسم المكتب',esc(o.name)],['الهاتف',o.phone?bdi(o.phone):''],['العنوان',esc(o.address||'')],
   ['الحالة',state(lbl('OfficeStatus',o.status),o.status==='active'?'':'warn')],['تاريخ الإنشاء',dt(localDate(o.created_at))]]));
- return head({title:'إعدادات المكتب',actions:`<button class="btn" data-act="editOfficeDetails" data-id="${o.id}">${icon('edit',16)} تعديل</button>`})+
+ return head({title:'إعدادات المكتب',actions:`<button class="btn" data-act="editOfficeDetails" data-id="${esc(o.id)}">${icon('edit',16)} تعديل</button>`})+
   info});
 SCH.officeDetails=[{k:'name',l:'اسم المكتب',req:1,full:1},{k:'phone',l:'الهاتف',type:'tel'},{k:'address',l:'العنوان',full:1}];
 ACT.editOfficeDetails=d=>{if(notAdmin())return;openDrawer('تعديل بيانات المكتب','saveOfficeDetails',SCH.officeDetails,ROWS.get(d.id))};
@@ -94,7 +93,7 @@ const auditTables=()=>[['','كل السجلات'],...(META.audit_tables||[]).map
 const AUDIT_NAMES={user:'المستخدم',action:'العملية',table:'السجل'};
 const auditSelect=(key,options)=>`<select aria-label="${AUDIT_NAMES[key]}" data-change="auditFilter" data-key="${key}">${options.map(([v,l])=>`<option value="${esc(v)}" ${ui.f.audit[key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
 const auditDate=(key,label)=>`<label class="muted">${label} <input type="date" value="${esc(ui.f.audit[key])}" data-change="auditFilter" data-key="${key}"></label>`;
-const AUDIT_RECORD_COL={h:'',f:r=>`<div class="rowact">${AUDIT_GO[r.table_name]&&r.action!=='delete'?`<a class="btn ghost sm" data-go="${AUDIT_GO[r.table_name]}${r.record_id}">فتح</a>`:''}<button class="btn ghost sm" title="كل عمليات هذا العنصر" data-act="auditRecord" data-id="${r.record_id}">${icon('clock',14)}</button></div>`};
+const AUDIT_RECORD_COL={h:'',f:r=>`<div class="rowact">${AUDIT_GO[r.table_name]&&r.action!=='delete'?`<a class="btn ghost sm" data-go="${AUDIT_GO[r.table_name]}${esc(r.record_id)}">فتح</a>`:''}<button class="btn ghost sm" title="كل عمليات هذا العنصر" data-act="auditRecord" data-id="${esc(r.record_id)}">${icon('clock',14)}</button></div>`};
 const recordChip=f=>f.record?'<div class="toolbar"><span>عمليات عنصر واحد فقط</span><button class="btn sm" data-act="auditClearRecord">عرض كل العمليات</button></div>':'';
 const auditPager=(f,n)=>`<div class="toolbar between"><button class="btn sm" data-act="auditPage" data-v="-1" ${f.offset?'':'disabled'}>السابق</button><span class="muted">${n?`العمليات ${f.offset+1} إلى ${f.offset+n}`:''}</span><button class="btn sm" data-act="auditPage" data-v="1" ${n<AUDIT_LIMIT?'disabled':''}>التالي</button></div>`;
 LIST.audit=async()=>{const f=ui.f.audit;
@@ -129,7 +128,7 @@ FORM.addListItem=async(v,d,f)=>{
  catch(e){fail(e)}
  finally{busy(f,false)}};
 ACT.renameListItem=d=>{if(notAdmin())return;const x=ROWS.get(d.id);
- openDrawer('تعديل الاسم','saveListItem',[{k:'name',l:'الاسم',req:1,full:1}],x,`data-id="${x.id}" data-kind="${x.kind}"`)};
+ openDrawer('تعديل الاسم','saveListItem',[{k:'name',l:'الاسم',req:1,full:1}],x,`data-id="${esc(x.id)}" data-kind="${esc(x.kind)}"`)};
 FORM.saveListItem=async(v,d,f)=>{
  if(notAdmin())return;
  busy(f,true);

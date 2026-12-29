@@ -1,8 +1,9 @@
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DataError, DBAPIError
 
 from app.api import (
     attachments,
@@ -31,35 +32,18 @@ from app.api import (
     users,
 )
 from app.core.config import settings
+from app.core.request_guard import RequestGuard
 
-app = FastAPI(title="Legal Office API")
+app = FastAPI(
+    title="Legal Office API",
+    docs_url="/docs" if settings.docs_enabled else None,
+    redoc_url="/redoc" if settings.docs_enabled else None,
+    openapi_url="/openapi.json" if settings.docs_enabled else None,
+)
+# Size limits, the other-site check and the security headers: see app/core/request_guard.py.
+app.add_middleware(RequestGuard)
 
 RULE_PREFIX = "rule: "
-
-# The frontend uses style="" attributes, so only styles may be inline. Scripts are all files.
-SECURITY_HEADERS = {
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-    "Referrer-Policy": "same-origin",
-    "Content-Security-Policy": (
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
-    ),
-}
-
-
-# The API's own help pages (Swagger) load scripts from a CDN, so they skip the content policy.
-DOCS_PATHS = ("/docs", "/redoc")
-
-
-@app.middleware("http")
-async def add_security_headers(request: Request, call_next):
-    response = await call_next(request)
-    for name, value in SECURITY_HEADERS.items():
-        if name == "Content-Security-Policy" and request.url.path.startswith(DOCS_PATHS):
-            continue
-        response.headers.setdefault(name, value)  # keep what an endpoint already set
-    return response
 
 
 class FrontendFiles(StaticFiles):
@@ -78,6 +62,23 @@ class FrontendFiles(StaticFiles):
         return response
 
 
+def bad_value_answer() -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": "Some of the values are not valid"})
+
+
+@app.exception_handler(OverflowError)
+async def too_large_number_handler(request: Request, error: OverflowError):
+    """A number or date beyond what Python or the database can hold."""
+    return bad_value_answer()
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_handler(request: Request, error: RequestValidationError):
+    """Say which field is wrong, but never send back what was typed (it may be a password)."""
+    errors = [{key: item[key] for key in ("loc", "msg", "type")} for item in error.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
 def rule_message(error: DBAPIError) -> str | None:
     """The message of a database rule (migration 0004), or None for any other database error."""
     text = str(error.orig) if error.orig is not None else ""
@@ -89,6 +90,10 @@ def rule_message(error: DBAPIError) -> str | None:
 @app.exception_handler(DBAPIError)
 async def database_rule_handler(request: Request, error: DBAPIError):
     """A database rule refused the change: answer 409 with its message instead of a crash."""
+    if getattr(error.orig, "sqlstate", None) == "40P01":  # deadlock: the database cancelled this one
+        return JSONResponse(status_code=409, content={"detail": "Someone else was changing this, try again"})
+    if isinstance(error, DataError):  # a value the database cannot hold
+        return bad_value_answer()
     message = rule_message(error)
     if message is None:
         raise error

@@ -30,6 +30,7 @@ from app.schemas.execs import (
     PaymentOut,
     PaymentUpdate,
 )
+from app.services import money_locks
 from app.services.audit import audit_create, audit_update, snapshot
 from app.services.execs import money_totals
 
@@ -64,6 +65,14 @@ def load_child(db: Session, auth: AuthContext, model: Any, item_id: uuid.UUID, d
     return item
 
 
+def lock_child(db: Session, auth: AuthContext, model: Any, item_id: uuid.UUID, detail: str) -> Any:
+    """load_child for a change: the file is locked first, so it cannot be deleted meanwhile."""
+    exec_id = db.scalar(select(model.exec_id).where(model.id == item_id, model.office_id == auth.office_id))
+    if exec_id is not None:
+        money_locks.lock_matters(db, auth, [exec_id])
+    return load_child(db, auth, model, item_id, detail)
+
+
 def save(db: Session, item: Any) -> Any:
     db.commit()
     db.refresh(item)
@@ -94,6 +103,7 @@ def create_payment(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    money_locks.lock_matters(db, auth, [exec_id])
     load_exec(db, auth, exec_id)
     data = body.model_dump()
     data["paid_on"] = data["paid_on"] or office_today()
@@ -121,7 +131,7 @@ def update_payment(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    payment = load_child(db, auth, ExecPayment, payment_id, "Payment not found")
+    payment = lock_child(db, auth, ExecPayment, payment_id, "Payment not found")
     changes = body.model_dump(exclude_unset=True)
     if "receipt_attachment_id" in changes:
         check_attachment(db, auth, changes["receipt_attachment_id"], payment.exec_id, "receipt_attachment_id")
@@ -139,7 +149,7 @@ def delete_payment(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    payment = load_child(db, auth, ExecPayment, payment_id, "Payment not found")
+    payment = lock_child(db, auth, ExecPayment, payment_id, "Payment not found")
     soft_delete(db, auth, payment)
     check_not_below_handed_over(db, auth, payment.exec_id)
     db.commit()
@@ -179,6 +189,7 @@ def create_disbursement(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    money_locks.lock_matters(db, auth, [exec_id])
     load_exec(db, auth, exec_id)
     data = body.model_dump()
     if data["client_id"] is None:
@@ -214,7 +225,7 @@ def update_disbursement(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    item = load_child(db, auth, ExecDisbursement, item_id, "Handover not found")
+    item = lock_child(db, auth, ExecDisbursement, item_id, "Handover not found")
     changes = body.model_dump(exclude_unset=True)
     if "client_id" in changes and changes["client_id"] != item.client_id:
         check_file_client(db, auth, item.exec_id, changes["client_id"])
@@ -236,5 +247,5 @@ def delete_disbursement(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    soft_delete(db, auth, load_child(db, auth, ExecDisbursement, item_id, "Handover not found"))
+    soft_delete(db, auth, lock_child(db, auth, ExecDisbursement, item_id, "Handover not found"))
     db.commit()

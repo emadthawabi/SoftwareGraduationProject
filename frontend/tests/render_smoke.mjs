@@ -50,8 +50,25 @@ function storeCookie(line) {
   else jar.set(name, { value, path: attr('path') || '/' });
 }
 
+/* ----- security checks: a log of the calls, canned answers, hostile ids ----- */
+const requests = [];          // "METHOD /path?query", as the page asked for them
+let fake = null;              // {"/api/path": json} answered without the server
+const HOSTILE = '"><x-inj>';  // added to every id the API sends; no page may let it become an element
+let hostile = false;
+const poison = v => Array.isArray(v) ? v.map(poison) : v && typeof v === 'object'
+  ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, /(^id|_id)$/.test(k) && typeof x === 'string' ? x + HOSTILE : poison(x)]))
+  : v;
+const json = (data, status) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+
 async function pageFetch(input, init = {}) {
   const url = new URL(input, base + '/');
+  requests.push(`${init.method || 'GET'} ${url.pathname}${url.search}`);
+  if (fake && url.pathname in fake) return json(fake[url.pathname], 200);
+  if (hostile) {  // the server must still get the real id
+    const strip = s => decodeURIComponent(s).replaceAll(HOSTILE, '');
+    url.pathname = url.pathname.split('/').map(p => encodeURIComponent(strip(p))).join('/');
+    for (const [k, v] of [...url.searchParams]) url.searchParams.set(k, v.replaceAll(HOSTILE, ''));
+  }
   const headers = new Headers(init.headers);
   const cookies = [...jar].filter(([, c]) => cookieMatches(c.path, url.pathname)).map(([n, c]) => `${n}=${c.value}`);
   if (cookies.length) headers.set('Cookie', cookies.join('; '));
@@ -62,6 +79,9 @@ async function pageFetch(input, init = {}) {
     if (response.status >= 500) errors.push(`server error ${response.status} from ${url.pathname}`);
     // no page may call an endpoint its user is not allowed to use
     if (response.status === 403) errors.push(`forbidden ${response.status} from ${url.pathname}`);
+    if (hostile && /^application\/json/.test(response.headers.get('content-type') || '')) {
+      return json(poison(await response.json()), response.status);
+    }
     return response;
   } finally {
     pending--;
@@ -130,8 +150,9 @@ const location = {
   set hash(value) { setHash(value); },
   get href() { return base + '/' + hash; },
   origin: base, pathname: '/', search: '',
-  reload() {},
+  reload() { reloads++; },
 };
+let reloads = 0;
 
 const context = vm.createContext({
   document, location,
@@ -141,8 +162,10 @@ const context = vm.createContext({
   removeEventListener: removeListener,
   console, setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask, structuredClone,
   URL, URLSearchParams, FormData, Blob, File, Headers, Response, Request, AbortController, TextEncoder,
-  scrollY: 0, scrollTo() {}, innerWidth: 1280,
+  scrollY: 0, scrollTo() {}, innerWidth: 1280, reloadCount: () => reloads, requestLog: requests,
   matchMedia: () => ({ matches: false, addEventListener() {} }),
+  // records what the page tells its other tabs
+  BroadcastChannel: class { posted = []; postMessage(m) { this.posted.push(m); } },
   requestAnimationFrame: cb => setTimeout(cb, 0),
 });
 // Math, JSON, Date, Promise and Intl already exist inside every vm context.
@@ -247,6 +270,9 @@ function problemsIn(html, item) {
 async function renderRoute(item) {
   const { route } = item;
   errors = [];
+  fake = item.fake || null;
+  hostile = !!item.hostile;
+  const from = requests.length;
   const page = document.querySelector('#page');
   page.innerHTML = '';
   vm.runInContext('window.__renderError = undefined', context);
@@ -265,7 +291,28 @@ async function renderRoute(item) {
   } catch (e) {
     errors.push(describe(e));
   }
-  return { problems: problemsIn(page.innerHTML, item), size: Buffer.byteLength(page.innerHTML) };
+  // "run": code run in the page after it is drawn; it resolves to a list of problems (or nothing)
+  let found = [];
+  if (item.run) {
+    try {
+      found = await withTimeout(vm.runInContext(`(async()=>{${item.run}})()`, context), 'run') || [];
+      await settle();
+    } catch (e) {
+      errors.push(describe(e));
+    }
+  }
+  const shown = ['#page', '#overlay', '#gresults', '#list', '#nav', '#app']
+    .map(s => document.querySelector(s).innerHTML).join(' ');
+  const made = requests.slice(from);
+  const problems = [...problemsIn(page.innerHTML, item), ...found];
+  for (const x of item.html_absent || []) if (shown.includes(x)) problems.push(`unexpected HTML "${x}"`);
+  for (const x of item.no_requests || []) {
+    const hit = made.find(r => r.includes(x));
+    if (hit) problems.push(`unexpected request ${hit}`);
+  }
+  hostile = false;
+  fake = null;
+  return { problems, size: Buffer.byteLength(page.innerHTML) };
 }
 
 /* ----- static snapshots of what was rendered (for screenshots) ----- */

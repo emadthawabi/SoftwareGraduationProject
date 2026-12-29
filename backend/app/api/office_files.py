@@ -35,6 +35,7 @@ from app.schemas.office_files import (
     OfficeFileOut,
     OfficeFileUpdate,
 )
+from app.services import money_locks
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
 from app.services.finance import fee_paid_by_matter
 from app.services.matter_people import principal_clients, principal_lawyers
@@ -247,7 +248,9 @@ def delete_file(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    money_locks.lock_matters(db, auth, [file_id])
     matter, ofile, company, land = load_file(db, auth, file_id)
+    money_locks.refuse_if_money(db, auth, matter.id)
     for obj in (company, land, ofile, matter):
         if obj is not None:
             soft_delete(db, auth, obj)

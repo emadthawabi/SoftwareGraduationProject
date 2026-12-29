@@ -1,9 +1,11 @@
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from sqlalchemy import select
 
 from app.models.audit import AuditAction, AuditLog
+from app.models.matter import Matter
 from app.models.finance import PaymentAllocation, Receipt
 from tests.test_clients import create as create_person
 from tests.test_fee_installments import add as add_installment, fees_invoice
@@ -60,7 +62,7 @@ def test_limits(lawyer_client):
     assert allocate(lawyer_client, receipt["id"], invoice_id=invoice["id"]).status_code == 409
 
 
-def test_invoice_target_rules(lawyer_client, other_client):
+def test_invoice_target_rules(lawyer_client, other_client, db_session):
     case, person = file_with_client(lawyer_client)
     other_case, _ = file_with_client(lawyer_client, internal_no="Q-2", national_id="407777777")
     draft = create_invoice(lawyer_client, case["id"])
@@ -75,7 +77,9 @@ def test_invoice_target_rules(lawyer_client, other_client):
         assert allocate(lawyer_client, receipt["id"], invoice_line_id=target["lines"][0]["id"]).status_code == 422
     assert allocate(lawyer_client, receipt["id"], invoice_id=str(uuid.uuid4())).status_code == 422
     gone = issued_invoice(lawyer_client, case["id"])
-    lawyer_client.delete(f"/api/cases/{case['id']}")
+    # The API refuses to delete a file with an issued invoice; data from before that rule may have one.
+    db_session.get(Matter, uuid.UUID(case["id"])).deleted_at = datetime.now(timezone.utc)
+    db_session.commit()
     assert allocate(lawyer_client, receipt["id"], invoice_id=gone["id"]).status_code == 422
 
 

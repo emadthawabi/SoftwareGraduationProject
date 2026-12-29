@@ -49,8 +49,23 @@ async function loadMeta(){
 }
 /* handled=true means the login or change-password screen is already shown */
 class ApiError extends Error{constructor(status,detail){super(typeof detail==='string'?detail:'HTTP '+status);this.status=status;this.detail=detail;this.handled=false}}
-const ERR_DETAIL={'Invalid email or password':'البريد الإلكتروني أو كلمة المرور غير صحيحة','Current password is incorrect':'كلمة المرور الحالية غير صحيحة','New password must be different':'كلمة المرور الجديدة يجب أن تختلف عن الحالية','Not authenticated':'يجب تسجيل الدخول','Password change required':'يجب تغيير كلمة المرور','Admin only':'هذا الإجراء لمدير المكتب فقط','Allowed files: PDF, images, Word, Excel and text':'نوع الملف غير مسموح. المسموح: PDF والصور وWord وExcel والنصوص.','File is empty':'الملف فارغ. اختر ملفاً آخر.'};
-const ERR_STATUS={0:'تعذّر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.',401:'يجب تسجيل الدخول',403:'هذا الإجراء غير متاح لحسابك. اطلبه من مدير المكتب.',404:'العنصر غير موجود، ربما حُذف. حدّث الصفحة.',409:'البيانات تتعارض مع بيانات موجودة. راجعها ثم أعد المحاولة.',413:'الملف أكبر من الحد المسموح. اختر ملفاً أصغر.',415:'نوع الملف غير مسموح. المسموح: PDF والصور وWord وExcel والنصوص.',422:'البيانات المدخلة غير صحيحة. راجع الحقول ثم أعد المحاولة.',500:'حدث خطأ في الخادم. أعد المحاولة بعد قليل.'};
+const ERR_DETAIL={'Invalid email or password':'البريد الإلكتروني أو كلمة المرور غير صحيحة','Current password is incorrect':'كلمة المرور الحالية غير صحيحة','New password must be different':'كلمة المرور الجديدة يجب أن تختلف عن الحالية','Not authenticated':'يجب تسجيل الدخول','Password change required':'يجب تغيير كلمة المرور','Admin only':'هذا الإجراء لمدير المكتب فقط','Allowed files: PDF, images, Word, Excel and text':'نوع الملف غير مسموح. المسموح: PDF والصور وWord وExcel والنصوص.','File is empty':'الملف فارغ. اختر ملفاً آخر.',
+ 'Use change password for your own account':'لا يمكن تعيين كلمة مرور مؤقتة لحسابك. استخدم «تغيير كلمة المرور» من قائمة حسابك.',
+ 'You cannot activate yourself':'لا يمكنك تفعيل حسابك بنفسك. اطلب ذلك من مدير آخر.',
+ 'The office needs at least one active admin':'يجب أن يبقى للمكتب مدير فعّال واحد على الأقل. عيّن مديراً آخر أولاً ثم أعد المحاولة.',
+ 'Too many attempts, try again later':'محاولات كثيرة. انتظر بضع دقائق ثم أعد المحاولة.',
+ 'This file has invoices or payments: archive it instead':'على هذا الملف فواتير أو دفعات فلا يمكن حذفه. أرشف الملف بدلاً من ذلك.',
+ 'This client has invoices or receipts':'لهذا العميل فواتير أو مقبوضات فلا يمكن حذفه أو إزالته من الملف. تبقى بياناته محفوظة معها.',
+ 'Request too large':'البيانات المرسلة أكبر من الحد المسموح. اختر ملفاً أصغر أو قصّر النص ثم أعد المحاولة.',
+ 'Text contains characters that are not allowed':'في النص رموز غير مسموحة. امسحها أو اكتب النص من جديد ثم أعد المحاولة.',
+ 'Some of the values are not valid':'بعض القيم غير صالحة. راجع الحقول ثم أعد المحاولة.',
+ 'Request from another site was refused':'رُفض الطلب لأنه لم يأتِ من عنوان البرنامج. افتح البرنامج من عنوانه المعتاد ثم أعد المحاولة.',
+ 'The file content does not match its type':'محتوى الملف لا يطابق نوعه. تأكد من الملف أو احفظه من جديد ثم ارفعه.',
+ 'The office has no storage space left':'امتلأت مساحة التخزين المخصصة للمكتب. تواصل مع مسؤول النظام لزيادتها.',
+ 'The server is out of storage space':'لا توجد مساحة تخزين كافية على الخادم. تواصل مع مسؤول النظام.',
+ 'Someone else was changing this, try again':'كان مستخدم آخر يعدّل البيانات نفسها في اللحظة ذاتها. أعد المحاولة.',
+ 'Internal server error':'حدث خطأ في الخادم. أعد المحاولة بعد قليل.'};
+const ERR_STATUS={0:'تعذّر الاتصال بالخادم. تحقق من الاتصال ثم أعد المحاولة.',401:'يجب تسجيل الدخول',403:'هذا الإجراء غير متاح لحسابك. اطلبه من مدير المكتب.',404:'العنصر غير موجود، ربما حُذف. حدّث الصفحة.',409:'البيانات تتعارض مع بيانات موجودة. راجعها ثم أعد المحاولة.',413:'البيانات المرسلة أكبر من الحد المسموح. اختر ملفاً أصغر أو قصّر النص ثم أعد المحاولة.',415:'نوع الملف غير مسموح. المسموح: PDF والصور وWord وExcel والنصوص.',422:'البيانات المدخلة غير صحيحة. راجع الحقول ثم أعد المحاولة.',429:'محاولات كثيرة. انتظر بضع دقائق ثم أعد المحاولة.',500:'حدث خطأ في الخادم. أعد المحاولة بعد قليل.',507:'لا توجد مساحة تخزين كافية على الخادم. تواصل مع مسؤول النظام.'};
 const ERR_PATTERNS=[[/^File is larger than (\d+) MB$/,m=>`الملف أكبر من ${m[1]} ميغابايت. اختر ملفاً أصغر.`]];
 /* the Arabic label of a field in the open form, else its API name */
 const fieldLabel=n=>$(`#overlay [name="${n}"]`)?.closest?.('.fld')?.querySelector?.('span')?.textContent?.replace(' *','')||n;
@@ -86,6 +101,8 @@ function fail(e){if(e?.handled)return;console.error(e);
  if(Array.isArray(e?.detail)&&_form?.isConnected&&showFieldErrors(_form,e.detail))return;
  toast(errorText(e),'error')}
 /* ----- messages under the fields ----- */
+const PASSWORD_MIN=10;
+const PASSWORD_RULE=`كلمة المرور غير مقبولة: ${PASSWORD_MIN} أحرف على الأقل، وليست شائعة، ولا تطابق اسمك أو بريدك`;
 let _form=null;  // the form submitted last
 const FIELD_ERRORS={missing:'هذا الحقل مطلوب',string_too_short:'القيمة قصيرة جداً',string_too_long:'النص أطول من المسموح',
  greater_than:'يجب أن تكون القيمة أكبر',greater_than_equal:'القيمة أصغر من المسموح',less_than_equal:'القيمة أكبر من المسموح'};
@@ -106,7 +123,7 @@ function clearFieldError(el){
 function showFieldErrors(form,list){
  let first=null,all=true;
  for(const x of list){const name=fieldName(x.loc,form),el=name&&form.querySelector?.(`[name="${name}"]`);
-  const text=el&&!el.value?FIELD_ERRORS.missing:FIELD_ERRORS[x.type]||'قيمة غير صحيحة';
+  const text=el&&!el.value?FIELD_ERRORS.missing:name==='new_password'||name==='temporary_password'?PASSWORD_RULE:FIELD_ERRORS[x.type]||'قيمة غير صحيحة';
   const shown=showFieldError(form,name,text);first=first||shown;all=all&&!!shown}
  first?.focus();
  return all;
@@ -116,17 +133,42 @@ function withQuery(path,query){
  for(const [k,v] of Object.entries(query||{}))if(v!==null&&v!==undefined&&v!=='')q.append(k,v);
  const s=q.toString();return s?path+'?'+s:path;
 }
+/* an id taken from the page must never be able to turn a call into a call to another address */
+const BAD_PATH=/\.\.|\/\/|\\|%2e|%2f|%5c|[?#\x00-\x1f]/i;
 async function send(method,path,{query,body,form}={}){
+ if(BAD_PATH.test(path))throw new ApiError(404);
  const o={method,credentials:'same-origin',headers:{}};
  if(form)o.body=form;  // the browser sets the Content-Type of a FormData itself
  else if(body!==undefined){o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
  try{return await fetch(withQuery(path,query),o)}catch{throw new ApiError(0)}
 }
-async function readJson(res){if(res.status===204)return null;try{return await res.json()}catch{return null}}
+/* only the API's JSON answers are read: a downloaded file must never pass for data */
+async function readJson(res){
+ if(res.status===204||!/^application\/json\s*(;|$)/i.test(res.headers.get('content-type')||''))return null;
+ try{return await res.json()}catch{return null}
+}
+/* one page, one user: names and lists stay in memory, so another user means starting again */
+let _userId=null;  // kept after the login expires
+const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('office-login'):null;  // tells the other tabs
+function setUser(me){
+ if(_userId&&me.id!==_userId){location.reload();return false}
+ if(!_userId)channel?.postMessage({user:me.id});
+ _userId=me.id;ME=me;return true;
+}
+if(channel)channel.onmessage=e=>{if(_userId&&e.data.user!==_userId)location.reload()};
+async function renewLogin(){
+ // another tab may have renewed the cookies while this one waited for its turn
+ const now=await send('GET','/api/auth/me');
+ if(now.ok)return setUser(await readJson(now));
+ const res=await send('POST','/api/auth/refresh');
+ // 409 "Refresh already done": the other request's cookies are on their way
+ if(res.status===409){await new Promise(done=>setTimeout(done,300));return true}
+ return res.ok&&setUser(await readJson(res));
+}
 let _refreshing=null;  // one refresh shared by all calls that got 401 together
 function refreshLogin(){
- if(!_refreshing)_refreshing=send('POST','/api/auth/refresh')
-  .then(async res=>{if(res.ok)ME=await readJson(res);return res.ok})
+ const locks=typeof navigator==='undefined'?null:navigator.locks;  // one refresh at a time over all tabs
+ if(!_refreshing)_refreshing=(locks?locks.request('refresh-login',renewLogin):renewLogin())
   .finally(()=>{_refreshing=null});
  return _refreshing;
 }
@@ -145,7 +187,14 @@ async function api(method,path,options={}){
 /* ===== ui state & routing ===== */
 const ui={tab:{},f:{cases:{q:'',status:'',stage:'',lawyer:'',type:''},clients:{q:''},sessions:{when:'upcoming',status:''},exec:{status:'',q:''},office:{q:'',kind:'',lawyer:'',status:'open'}}};
 const PAGES={},LIST={},ACT={},FORM={},CHG={},INP={},TABS_DEFAULT={case:'overview',exec:'procedures',office:'overview',client:'cases'};
-function route(){const h=(location.hash||'').replace(/^#/,'')||'dashboard';const i=h.indexOf('-'),r=i<0?h:h.slice(0,i),id=i<0?'':h.slice(i+1);return {r:PAGES[r]?r:'dashboard',id:id||null}}  // id stays a string (UUIDs contain dashes)
+const UUID_RE=/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/* the pages that open one record: what they show when the link has no valid id */
+const DETAIL={case:['القضية غير موجودة','cases','العودة للقضايا'],client:['العميل غير موجود','clients','العودة للعملاء'],
+ invoice:['الفاتورة غير موجودة','invoices','العودة للفواتير'],receipt:['المقبوض غير موجود','receipts','العودة للمقبوضات'],
+ exec:['الملف التنفيذي غير موجود','exec','العودة للقضايا التنفيذية'],office:['ملف المكتب غير موجود','office','العودة لملفات المكتب']};
+/* the id stays a string (UUIDs contain dashes). Anyone can write a link, so only a UUID is passed on; bad = something else */
+function route(){const h=(location.hash||'').replace(/^#/,'')||'dashboard';const i=h.indexOf('-'),name=i<0?h:h.slice(0,i),id=i<0?'':h.slice(i+1);
+ const r=PAGES[name]?name:'dashboard',good=UUID_RE.test(id);return {r,id:good?id:null,bad:!!id&&!good&&!!DETAIL[r]}}
 function go(h){if(location.hash==='#'+h)renderPage();else location.hash=h}
 let _lastKey='',pendingTab=null;
 const errorCard=e=>card('',empty(`${esc(errorText(e))}<div><button class="btn" data-act="retryPage">إعادة المحاولة</button></div>`));
@@ -166,7 +215,7 @@ function focusAgain(path){if(!path||overlayOpen())return;
 function renderPage(){
  const page=$('#page');
  if(!ME||!page)return Promise.resolve();
- const {r,id}=route(),key=r+'-'+id,fresh=key!==_lastKey||!page.innerHTML;
+ const {r,id,bad}=route(),key=r+'-'+(bad?'bad':id),fresh=key!==_lastKey||!page.innerHTML;
  if(key!==_lastKey){ui.tab[r]=(pendingTab&&pendingTab.r===r)?pendingTab.v:(TABS_DEFAULT[r]||'');pendingTab=null;_lastKey=key;ROWS.clear()}
  const seq=++_renderSeq,y=window.scrollY,keepScroll=window.__keepScroll!==false;
  window.__renderError=null;
@@ -177,7 +226,7 @@ function renderPage(){
   focusAgain(path)};
  const showError=e=>{if(seq!==_renderSeq||e?.handled)return;window.__renderError=e;console.error(e);write(errorCard(e))};
  let out;
- try{out=PAGES[r](id)}catch(e){syncNav(r);showError(e);return Promise.resolve()}
+ try{out=bad?notFound(...DETAIL[r]):PAGES[r](id)}catch(e){syncNav(r);showError(e);return Promise.resolve()}
  syncNav(r);
  if(typeof out?.then!=='function'){write(out);return Promise.resolve()}
  if(fresh){page.removeAttribute('aria-busy');page.innerHTML=skeleton(r,id)}else page.setAttribute('aria-busy','true');
@@ -203,10 +252,10 @@ function skeleton(r,id){
 /* ===== shared UI pieces ===== */
 /* parent: [text, route] of the list this page belongs to; sub: short facts, each in its own span */
 const head=({parent,title,sub=[],actions=''})=>{const facts=sub.filter(Boolean);
- return `<div class="pagehead"><div class="grow">${parent?`<a class="parent" data-go="${parent[1]}">${esc(parent[0])}</a>`:''}<h1>${title}</h1>${facts.length?`<div class="sub">${facts.map(x=>`<span>${x}</span>`).join('')}</div>`:''}</div><div class="actions">${actions}</div></div>`};
+ return `<div class="pagehead"><div class="grow">${parent?`<a class="parent" data-go="${esc(parent[1])}">${esc(parent[0])}</a>`:''}<h1>${title}</h1>${facts.length?`<div class="sub">${facts.map(x=>`<span>${x}</span>`).join('')}</div>`:''}</div><div class="actions">${actions}</div></div>`};
 const card=(title,body,{actions='',pad=true}={})=>`<section class="card">${title?`<div class="ch"><h2>${title}</h2><div class="row">${actions}</div></div>`:''}${pad?`<div class="cb">${body}</div>`:body}</section>`;
 /* one fact or total: label, value, optional small line; cls 'bad' / 'warn' only when the label says why */
-const stat=({l,v,s='',cls='',go:g=''})=>`<${g?'button':'div'} class="stat ${cls}" ${g?`data-go="${g}"`:''}><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</${g?'button':'div'}>`;
+const stat=({l,v,s='',cls='',go:g=''})=>`<${g?'button':'div'} class="stat ${cls}" ${g?`data-go="${esc(g)}"`:''}><div class="l">${l}</div><div class="v">${v}</div>${s?`<div class="s">${s}</div>`:''}</${g?'button':'div'}>`;
 /* big: totals above a list; otherwise the main facts of a file */
 const strip=(items,big)=>`<div class="strip ${big?'big':''}">${items.map(stat).join('')}</div>`;
 const empty=t=>`<div class="empty">${t}</div>`;
@@ -218,9 +267,9 @@ const table=(cols,rows,{go:g,group,rowCls,emptyText='لا توجد بيانات'
  if(!rows.length)return empty(emptyText);
  let last;
  const row=r=>{const to=g?.(r),t=group?.(r),h=t&&t!==last?`<tr class="group"><th colspan="${cols.length}" scope="rowgroup">${t}</th></tr>`:'';last=t;
-  return `${h}<tr class="${rowCls?.(r)||''}" ${to?`data-go="${to}"`:''}>${cols.map(c=>`<td class="${c.cls||''}">${c.f(r)}</td>`).join('')}</tr>`};
+  return `${h}<tr class="${rowCls?.(r)||''}" ${to?`data-go="${esc(to)}"`:''}>${cols.map(c=>`<td class="${c.cls||''}">${c.f(r)}</td>`).join('')}</tr>`};
  return `<div class="tablewrap"><table class="t"><thead><tr>${cols.map(c=>`<th class="${c.cls||''}">${c.h}</th>`).join('')}</tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>`};
-const rowBtns=(editAct,delAct,id,extra='')=>`<div class="rowact">${extra}${editAct?`<button class="btn ghost icon" title="تعديل" aria-label="تعديل" data-act="${editAct}" data-id="${id}">${icon('edit',16)}</button>`:''}${delAct?`<button class="btn ghost icon" title="حذف" aria-label="حذف" data-act="${delAct}" data-id="${id}">${icon('trash',16)}</button>`:''}</div>`;
+const rowBtns=(editAct,delAct,id,extra='')=>`<div class="rowact">${extra}${editAct?`<button class="btn ghost icon" title="تعديل" aria-label="تعديل" data-act="${editAct}" data-id="${esc(id)}">${icon('edit',16)}</button>`:''}${delAct?`<button class="btn ghost icon" title="حذف" aria-label="حذف" data-act="${delAct}" data-id="${esc(id)}">${icon('trash',16)}</button>`:''}</div>`;
 const dl=items=>`<dl class="dl">${items.map(([l,v,full])=>`<div class="${full?'full':''}"><dt>${l}</dt><dd>${v===''||v==null?dash:v}</dd></div>`).join('')}</dl>`;
 /* form fields */
 function fld(f,v={}){const val=v[f.k]??f.def??'';let ctl;const req=f.req?'required':'';
@@ -422,15 +471,15 @@ const press=btn=>{for(const b of btn.parentElement?.children||[]){const on=b===b
 ACT.tab=(d,btn)=>{ui.tab[d.k]=d.v;press(btn);refresh()};
 ACT.retryPage=()=>refresh();
 /* ===== attachments ===== */
-const fileUrl=(id,inline)=>`/api/attachments/${id}/file${inline?'?inline=true':''}`;
+const fileUrl=(id,inline)=>`/api/attachments/${encodeURIComponent(id)}/file${inline?'?inline=true':''}`;
 const isImage=m=>/^image\/(jpeg|png|webp)$/.test(m||'');
 const isPreviewable=m=>isImage(m)||m==='application/pdf';
 function upload(path,file,fields={}){const form=new FormData();form.append('file',file);
  for(const [k,v] of Object.entries(fields))if(v)form.append(k,v);return api('POST',path,{form})}
 /* takes an API attachment */
 const fileChip=(a,delAct)=>{const pic=isImage(a.mime_type)?`<img class="thumb" src="${fileUrl(a.id,true)}" alt="">`:icon('clip',16);
- return `<span class="file">${pic}<a data-act="viewFile" data-fid="${a.id}">${esc(a.name)}</a><span class="size">${fmtSize(a.size_bytes||0)}</span>${delAct?`<button class="btn ghost" title="حذف" aria-label="حذف ${esc(a.name)}" data-act="${delAct}" data-fid="${a.id}">${icon('trash',16)}</button>`:''}</span>`};
-const attLink=(id,label='عرض الملف')=>id?`<a data-act="viewFile" data-fid="${id}">${icon('clip',16)} ${esc(label)}</a>`:'';
+ return `<span class="file">${pic}<a data-act="viewFile" data-fid="${esc(a.id)}">${esc(a.name)}</a><span class="size">${fmtSize(a.size_bytes||0)}</span>${delAct?`<button class="btn ghost" title="حذف" aria-label="حذف ${esc(a.name)}" data-act="${delAct}" data-fid="${esc(a.id)}">${icon('trash',16)}</button>`:''}</span>`};
+const attLink=(id,label='عرض الملف')=>id?`<a data-act="viewFile" data-fid="${esc(id)}">${icon('clip',16)} ${esc(label)}</a>`:'';
 /* only attachment files may be framed, and only by our own pages (see attachments.py) */
 function showAttachment(a){const url=fileUrl(a.id,true),shown=isPreviewable(a.mime_type);
  const body=isImage(a.mime_type)?`<div class="preview"><img src="${url}" alt=""></div>`:shown?`<div class="preview"><iframe src="${url}" title="${esc(a.name)}"></iframe></div>`:'<p>لا يمكن عرض هذا النوع هنا. نزّل الملف لفتحه.</p>';
@@ -439,8 +488,8 @@ function showAttachment(a){const url=fileUrl(a.id,true),shown=isPreviewable(a.mi
 /* the GET also renews an expired login before <img> or the new window loads the file */
 ACT.viewFile=async d=>{
  try{showAttachment(await api('GET',`/api/attachments/${d.fid}`))}catch(e){fail(e)}};
-const attRow=a=>`<div class="row"><div class="grow">${fileChip(a,'delAtt')}</div><span class="muted">${a.category_name?esc(a.category_name)+'، ':''}أُرفق ${dt(localDate(a.created_at))}${a.uploaded_by_name?'، '+esc(a.uploaded_by_name):''}</span><button class="btn ghost icon" title="تعديل" aria-label="تعديل ${esc(a.name)}" data-act="editAtt" data-id="${a.id}">${icon('edit',16)}</button></div>`;
-const filesCard=(title,path,rows,emptyText)=>card(title,rows.length?`<div class="list">${rows.map(attRow).join('')}</div>`:empty(emptyText),{actions:`<label class="btn sm filebtn">${icon('upload',14)} إرفاق ملفات<input type="file" multiple data-change="uploadFiles" data-path="${path}"></label>`});
+const attRow=a=>`<div class="row"><div class="grow">${fileChip(a,'delAtt')}</div><span class="muted">${a.category_name?esc(a.category_name)+'، ':''}أُرفق ${dt(localDate(a.created_at))}${a.uploaded_by_name?'، '+esc(a.uploaded_by_name):''}</span><button class="btn ghost icon" title="تعديل" aria-label="تعديل ${esc(a.name)}" data-act="editAtt" data-id="${esc(a.id)}">${icon('edit',16)}</button></div>`;
+const filesCard=(title,path,rows,emptyText)=>card(title,rows.length?`<div class="list">${rows.map(attRow).join('')}</div>`:empty(emptyText),{actions:`<label class="btn sm filebtn">${icon('upload',14)} إرفاق ملفات<input type="file" multiple data-change="uploadFiles" data-path="${esc(path)}"></label>`});
 CHG.uploadFiles=async(d,el)=>{let n=0;
  const box=el.closest?.('.filebtn');
  const working=on=>{el.disabled=on;box?.classList.toggle('loading',on);box?.setAttribute('aria-busy',on)};
@@ -451,7 +500,7 @@ ACT.delAtt=d=>confirmDlg('حذف هذا المرفق؟ سيُزال من كل م
  try{await api('DELETE',`/api/attachments/${d.fid}`);say('تم حذف المرفق');refresh()}catch(e){fail(e)}});
 ACT.editAtt=async d=>{
  try{await loadLists('attachment_category')}catch(e){return fail(e)}
- openDrawer('تعديل المرفق','saveAtt',[{k:'name',l:'اسم الملف',req:1,full:1},{k:'category_id',l:'التصنيف',type:'select',opts:()=>listOpts('attachment_category'),full:1}],ROWS.get(d.id),`data-id="${d.id}"`)};
+ openDrawer('تعديل المرفق','saveAtt',[{k:'name',l:'اسم الملف',req:1,full:1},{k:'category_id',l:'التصنيف',type:'select',opts:()=>listOpts('attachment_category'),full:1}],ROWS.get(d.id),`data-id="${esc(d.id)}"`)};
 FORM.saveAtt=async(v,d,f)=>{busy(f,true);
  try{await api('PATCH',`/api/attachments/${d.id}`,{body:{name:v.name,category_id:v.category_id||null}});say('تم حفظ المرفق');closeOverlay();refresh()}
  catch(e){fail(e)}

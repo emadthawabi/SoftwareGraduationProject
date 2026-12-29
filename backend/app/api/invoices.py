@@ -37,6 +37,7 @@ from app.schemas.finance import (
     IssueIn,
     PaymentStatus,
 )
+from app.services import money_locks
 from app.services.audit import audit_create, audit_update, snapshot
 from app.services.execs import ZERO, money
 from app.services.finance import (
@@ -48,9 +49,12 @@ from app.services.finance import (
 
 router = APIRouter(tags=["invoices"])
 
-NOT_FOUND = "Invoice not found"
+NOT_FOUND = money_locks.INVOICE_NOT_FOUND
 DUPLICATE = "Invoice number already used"
-NUMBER = re.compile(r"^(\d{4})/(\d+)$")
+LINE_NOT_FOUND = "Invoice line not found"
+# Longer running numbers are ignored: one typed "2026/999999999..." would overflow the column for all.
+NUMBER = re.compile(r"^(\d{4})/(\d{1,6})$")
+NUMBER_TRIES = 3  # two requests can pick the same automatic number
 
 
 def conflict(detail: str) -> HTTPException:
@@ -83,8 +87,12 @@ def next_number(db: Session, auth: AuthContext) -> str:
     year = office_today().year
     used = db.scalars(select(Invoice.number).where(
         Invoice.office_id == auth.office_id, Invoice.number.like(f"{year}/%")))
+    used = set(used)
     highest = max((int(m.group(2)) for n in used if (m := NUMBER.match(n))), default=0)
-    return f"{year}/{highest + 1:04d}"
+    number = highest + 1
+    while f"{year}/{number:04d}" in used:  # only after 999999
+        number += 1
+    return f"{year}/{number:04d}"
 
 
 def lines_of(db: Session, auth: AuthContext, invoice_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[dict]]:
@@ -139,14 +147,6 @@ def untie_installments(db: Session, auth: AuthContext, line_ids: list[uuid.UUID]
         before = snapshot(installment)
         apply_changes(installment, {"invoice_line_id": None}, auth)
         audit_update(db, auth, installment, before)
-
-
-def save_or_conflict(db: Session) -> None:
-    try:
-        db.commit()
-    except IntegrityError:
-        db.rollback()
-        raise conflict(DUPLICATE)
 
 
 @router.get("/invoices", response_model=list[InvoiceOut])
@@ -208,20 +208,29 @@ def create_invoice(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    load_matter(db, auth, body.matter_id)
-    client_id = body.client_id or default_client(db, auth, body.matter_id)
-    check_file_client(db, auth, body.matter_id, client_id)
-    number = body.number or next_number(db, auth)
-    ensure_unique(db, auth, Invoice.number, number, DUPLICATE)
-    invoice = Invoice(id=uuid.uuid4(), office_id=auth.office_id, matter_id=body.matter_id, client_id=client_id,
-                      number=number, due_on=body.due_on, notes=body.notes, status=InvoiceStatus.draft,
-                      created_by=auth.user_id, updated_by=auth.user_id)
-    db.add(invoice)
-    audit_create(db, auth, invoice)
-    for line in body.lines:
-        add_line(db, auth, invoice, line)
-    save_or_conflict(db)
-    return full_invoice_out(db, auth, invoice.id)
+    for attempt in range(1, NUMBER_TRIES + 1):
+        money_locks.lock_matters(db, auth, [body.matter_id])
+        load_matter(db, auth, body.matter_id)
+        client_id = body.client_id or default_client(db, auth, body.matter_id)
+        check_file_client(db, auth, body.matter_id, client_id)
+        if body.number:
+            ensure_unique(db, auth, Invoice.number, body.number, DUPLICATE)
+        invoice = Invoice(id=uuid.uuid4(), office_id=auth.office_id, matter_id=body.matter_id,
+                          client_id=client_id, number=body.number or next_number(db, auth), due_on=body.due_on,
+                          notes=body.notes, status=InvoiceStatus.draft,
+                          created_by=auth.user_id, updated_by=auth.user_id)
+        db.add(invoice)
+        try:
+            audit_create(db, auth, invoice)  # flushes: a number taken meanwhile fails here
+            for line in body.lines:
+                add_line(db, auth, invoice, line)
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            if body.number or attempt == NUMBER_TRIES:
+                raise conflict(DUPLICATE)
+            continue
+        return full_invoice_out(db, auth, invoice.id)
 
 
 @router.get("/invoices/{invoice_id}", response_model=InvoiceOut)
@@ -241,7 +250,7 @@ def update_invoice(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    invoice = load_invoice(db, auth, invoice_id)
+    invoice = money_locks.lock_invoice(db, auth, invoice_id)
     changes = body.model_dump(exclude_unset=True)
     if "client_id" in changes and changes["client_id"] != invoice.client_id:
         require_draft(invoice, "change its client")
@@ -253,8 +262,12 @@ def update_invoice(
         raise conflict("A cancelled invoice can only get notes")
     before = snapshot(invoice)
     apply_changes(invoice, changes, auth)
-    audit_update(db, auth, invoice, before)
-    save_or_conflict(db)
+    try:
+        audit_update(db, auth, invoice, before)  # flushes: a number taken meanwhile fails here
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise conflict(DUPLICATE)
     return full_invoice_out(db, auth, invoice_id)
 
 
@@ -264,7 +277,7 @@ def delete_invoice(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    invoice = load_invoice(db, auth, invoice_id)
+    invoice = money_locks.lock_invoice(db, auth, invoice_id)
     require_draft(invoice, "be deleted; cancel it instead")
     lines = db.scalars(select(InvoiceLine).where(InvoiceLine.invoice_id == invoice.id,
                                                  InvoiceLine.deleted_at.is_(None))).all()
@@ -282,7 +295,7 @@ def issue_invoice(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    invoice = load_invoice(db, auth, invoice_id)
+    invoice = money_locks.lock_invoice(db, auth, invoice_id)
     require_draft(invoice, "be issued")
     has_lines = db.scalar(select(InvoiceLine.id).where(InvoiceLine.invoice_id == invoice.id,
                                                        InvoiceLine.deleted_at.is_(None)).limit(1))
@@ -302,7 +315,7 @@ def cancel_invoice(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    invoice = load_invoice(db, auth, invoice_id)
+    invoice = money_locks.lock_invoice(db, auth, invoice_id)
     if invoice.status != InvoiceStatus.cancelled:
         paid = db.scalar(select(invoice_paid_expr()).where(Invoice.id == invoice.id))
         if money(paid) > 0:
@@ -316,9 +329,14 @@ def cancel_invoice(
     return full_invoice_out(db, auth, invoice_id)
 
 
-def load_line(db: Session, auth: AuthContext, line_id: uuid.UUID) -> tuple[InvoiceLine, Invoice]:
-    line = get_or_404(db, auth, InvoiceLine, line_id, "Invoice line not found")
-    return line, load_invoice(db, auth, line.invoice_id)
+def lock_line(db: Session, auth: AuthContext, line_id: uuid.UUID) -> tuple[InvoiceLine, Invoice]:
+    """Locks the line's invoice, and only then loads the line."""
+    invoice_id = db.scalar(select(InvoiceLine.invoice_id).where(
+        InvoiceLine.id == line_id, InvoiceLine.office_id == auth.office_id, InvoiceLine.deleted_at.is_(None)))
+    if invoice_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, LINE_NOT_FOUND)
+    invoice = money_locks.lock_invoice(db, auth, invoice_id)
+    return get_or_404(db, auth, InvoiceLine, line_id, LINE_NOT_FOUND), invoice
 
 
 @router.post("/invoices/{invoice_id}/lines", response_model=InvoiceOut, status_code=status.HTTP_201_CREATED)
@@ -328,7 +346,7 @@ def create_line(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    invoice = load_invoice(db, auth, invoice_id)
+    invoice = money_locks.lock_invoice(db, auth, invoice_id)
     require_draft(invoice, "get new lines")
     add_line(db, auth, invoice, body)
     db.commit()
@@ -342,7 +360,7 @@ def update_line(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    line, invoice = load_line(db, auth, line_id)
+    line, invoice = lock_line(db, auth, line_id)
     require_draft(invoice, "have its lines changed")
     changes = body.model_dump(exclude_unset=True)
     tied = db.scalar(select(FeeInstallment.id).where(FeeInstallment.invoice_line_id == line.id,
@@ -362,7 +380,7 @@ def delete_line(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    line, invoice = load_line(db, auth, line_id)
+    line, invoice = lock_line(db, auth, line_id)
     require_draft(invoice, "have its lines removed")
     untie_installments(db, auth, [line.id])
     soft_delete(db, auth, line)

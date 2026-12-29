@@ -1,5 +1,7 @@
 from pathlib import Path
+from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -10,10 +12,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE)
 
     database_url: str
-    jwt_secret: str
-    jwt_algorithm: str = "HS256"
+    jwt_secret: str = Field(min_length=32)  # random, for example: secrets.token_urlsafe(48)
+    jwt_algorithm: Literal["HS256"] = "HS256"
     access_token_minutes: int = 15
     refresh_token_days: int = 7
+    refresh_grace_seconds: int = 10  # two tabs may send the same refresh token at the same moment
+    session_max_days: int = 30       # after this a new login is needed, even with daily use
+    login_failures_per_ip: int = 30  # failed logins from one address in 5 minutes, then 429
+    password_checks_at_once: int = 4  # each check uses 64 MB of memory
     lockout_attempts: int = 5
     lockout_minutes: int = 15
     cookie_secure: bool = True
@@ -21,6 +27,10 @@ class Settings(BaseSettings):
     storage_dir: Path = BACKEND_DIR / "storage"
     frontend_dir: Path = BACKEND_DIR.parent / "frontend"
     max_upload_mb: int = 20
+    max_json_kb: int = 1024          # any request that is not a file upload
+    office_storage_mb: int = 5120    # all files of one office, deleted ones included
+    min_free_disk_mb: int = 1024     # uploads stop before the disk is full
+    docs_enabled: bool = False       # /docs and /openapi.json: only while developing
 
 
 settings = Settings()

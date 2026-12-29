@@ -21,6 +21,8 @@ class AuditAction(str, enum.Enum):
     archive = "archive"              # أرشفة
     login_success = "login_success"  # دخول ناجح
     login_failure = "login_failure"  # دخول فاشل
+    logout = "logout"                # تسجيل خروج
+    token_reuse = "token_reuse"      # إعادة استخدام رمز دخول
 
 
 class AuditLog(Base):

@@ -15,13 +15,14 @@ from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.models.finance import FeeInstallment, Invoice, InvoiceLine, InvoiceLineKind, InvoiceStatus
 from app.schemas.finance import FeeInstallmentCreate, FeeInstallmentOut, FeeInstallmentUpdate, PaymentStatus
+from app.services import money_locks
 from app.services.audit import audit_create, audit_delete, audit_update, snapshot
 from app.services.execs import ZERO, money
 from app.services.finance import direct_installment_paid, installment_paid, line_paid, payment_status
 
 router = APIRouter(tags=["fee instalments"])
 
-NOT_FOUND = "Fee instalment not found"
+NOT_FOUND = money_locks.INSTALLMENT_NOT_FOUND
 
 
 def conflict(detail: str) -> HTTPException:
@@ -30,6 +31,13 @@ def conflict(detail: str) -> HTTPException:
 
 def load_installment(db: Session, auth: AuthContext, item_id: uuid.UUID) -> FeeInstallment:
     item = get_or_404(db, auth, FeeInstallment, item_id, NOT_FOUND)
+    load_matter(db, auth, item.matter_id)
+    return item
+
+
+def lock_installment(db: Session, auth: AuthContext, item_id: uuid.UUID) -> FeeInstallment:
+    """load_installment for a change: locked first, checked after."""
+    item = money_locks.lock_installment(db, auth, item_id)
     load_matter(db, auth, item.matter_id)
     return item
 
@@ -111,6 +119,7 @@ def create_installment(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    money_locks.lock_matters(db, auth, [matter_id])
     load_matter(db, auth, matter_id)
     item = FeeInstallment(id=uuid.uuid4(), matter_id=matter_id, office_id=auth.office_id,
                           created_by=auth.user_id, updated_by=auth.user_id, **body.model_dump())
@@ -139,7 +148,7 @@ def update_installment(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    item = load_installment(db, auth, item_id)
+    item = lock_installment(db, auth, item_id)
     changes = body.model_dump(exclude_unset=True)
     old_line = item.invoice_line_id
     new_line = changes.get("invoice_line_id", old_line)
@@ -166,7 +175,7 @@ def delete_installment(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    item = load_installment(db, auth, item_id)
+    item = lock_installment(db, auth, item_id)
     if direct_installment_paid(db, auth.office_id, [item.id])[item.id] > 0:
         raise conflict("This instalment has payments; release them first")
     before = snapshot(item)

@@ -1,10 +1,11 @@
 import uuid
 from datetime import date, datetime, timezone
+from typing import Annotated
 
-from pydantic import AwareDatetime, field_validator
+from pydantic import AfterValidator, AwareDatetime, field_validator
 
 from app.models.case import Court, JudgmentKind, SessionStatus, StageLevel
-from app.schemas.common import InModel, LongText, OutModel, PatchModel
+from app.schemas.common import FIRST_DAY, LAST_DAY, Day, InModel, LongText, OutModel, PatchModel
 
 
 def as_utc(value: datetime | None) -> datetime | None:
@@ -15,8 +16,19 @@ def as_utc(value: datetime | None) -> datetime | None:
     return value.astimezone(timezone.utc)
 
 
+def in_range(value: datetime) -> datetime:
+    """Checked before the change to UTC, which fails at the ends of the calendar."""
+    if not FIRST_DAY.year <= value.year <= LAST_DAY.year:
+        raise ValueError(f"The year must be between {FIRST_DAY.year} and {LAST_DAY.year}")
+    return value
+
+
+# a moment somebody types in
+Moment = Annotated[AwareDatetime, AfterValidator(in_range)]
+
+
 class SessionCreate(InModel):
-    scheduled_at: AwareDatetime
+    scheduled_at: Moment
     status: SessionStatus = SessionStatus.scheduled
     attending_lawyer_id: uuid.UUID | None = None
     substituting_for_id: uuid.UUID | None = None
@@ -32,7 +44,7 @@ class SessionCreate(InModel):
 class SessionUpdate(PatchModel):
     not_null = ("scheduled_at", "status")
 
-    scheduled_at: AwareDatetime | None = None
+    scheduled_at: Moment | None = None
     status: SessionStatus | None = None
     attending_lawyer_id: uuid.UUID | None = None
     substituting_for_id: uuid.UUID | None = None
@@ -83,9 +95,9 @@ class SessionSummary(OutModel):
 
 class JudgmentCreate(InModel):
     kind: JudgmentKind
-    issued_on: date
+    issued_on: Day
     result: LongText | None = None
-    notified_on: date | None = None
+    notified_on: Day | None = None
     copy_attachment_id: uuid.UUID | None = None
 
 
@@ -93,9 +105,9 @@ class JudgmentUpdate(PatchModel):
     not_null = ("kind", "issued_on")
 
     kind: JudgmentKind | None = None
-    issued_on: date | None = None
+    issued_on: Day | None = None
     result: LongText | None = None
-    notified_on: date | None = None
+    notified_on: Day | None = None
     copy_attachment_id: uuid.UUID | None = None
 
 

@@ -11,7 +11,7 @@ function sessionNotes(s){
   (s.attending_lawyer_id?`<div class="muted">الحاضر: ${esc(userName(s.attending_lawyer_id))}${sub}</div>`:'')+
   (s.minutes_attachment_id?`<div>${attLink(s.minutes_attachment_id,'المحضر')}</div>`:'');
 }
-const sessionButtons=s=>rowBtns('editSession','delSession',s.id,s.status==='scheduled'?`<button class="btn ghost sm" data-act="postponeSession" data-id="${s.id}">تأجيل</button>`:'');
+const sessionButtons=s=>rowBtns('editSession','delSession',s.id,s.status==='scheduled'?`<button class="btn ghost sm" data-act="postponeSession" data-id="${esc(s.id)}">تأجيل</button>`:'');
 /* caseCol: the list of all sessions, where a row opens its case; stageCol: inside a case, unless the card is one stage */
 function sessionTable(rows,{caseCol=false,stageCol=true,group,emptyText='لا توجد جلسات'}={}){
  return table([sessionWhen,...(caseCol?[sessionCase]:stageCol?[sessionStage]:[]),
@@ -34,12 +34,12 @@ function sessionFields({stages,cases}){
 const newSessionDrawer=(fields,vals,attrs='')=>openDrawer('جلسة جديدة','saveSession',fields,{date:today(),status:'scheduled',...vals},attrs,{btn:'إضافة الجلسة'});
 ACT.newSession=async d=>{
  try{
-  if(d.stage){await loadDirectory();return newSessionDrawer(sessionFields({}),{},`data-stage="${d.stage}" data-case="${d.case}"`)}
+  if(d.stage){await loadDirectory();return newSessionDrawer(sessionFields({}),{},`data-stage="${esc(d.stage)}" data-case="${esc(d.case)}"`)}
   if(d.case){
    const [stages]=await Promise.all([api('GET',`/api/cases/${d.case}/stages`),loadDirectory()]);
    if(!stages.length)return toast('أضف مرحلة للقضية أولاً (تبويب المراحل والأطراف)','error');
    const cur=stages.find(s=>s.status==='ongoing')||stages[stages.length-1];
-   return newSessionDrawer(sessionFields({stages}),{stage_id:cur.id},`data-case="${d.case}"`);
+   return newSessionDrawer(sessionFields({stages}),{stage_id:cur.id},`data-case="${esc(d.case)}"`);
   }
   await Promise.all([loadCaseOpts(),loadDirectory()]);
   newSessionDrawer(sessionFields({cases:true}),{});
@@ -47,7 +47,7 @@ ACT.newSession=async d=>{
 };
 ACT.editSession=async d=>{const s=ROWS.get(d.id);
  try{await loadDirectory()}catch(e){return fail(e)}
- openDrawer('تعديل الجلسة','saveSession',sessionFields({}),{...s,date:localDate(s.scheduled_at),time:localTime(s.scheduled_at)},`data-id="${s.id}" data-case="${s.case_id}"`)};
+ openDrawer('تعديل الجلسة','saveSession',sessionFields({}),{...s,date:localDate(s.scheduled_at),time:localTime(s.scheduled_at)},`data-id="${esc(s.id)}" data-case="${esc(s.case_id)}"`)};
 FORM.saveSession=async(v,d,f)=>{
  const forCase=v.case_id||d.case;
  let stageId=v.stage_id||d.stage;
@@ -70,7 +70,7 @@ ACT.delSession=d=>confirmDlg(sessionQuestion(ROWS.get(d.id)),async()=>{
  try{await api('DELETE',`/api/sessions/${d.id}`);dropCache('cases');say('تم الحذف');refresh()}catch(e){fail(e)}});
 ACT.postponeSession=d=>{const s=ROWS.get(d.id);
  openDrawer('تأجيل الجلسة','postponeSession',[{k:'date',l:'موعد الجلسة الجديدة',type:'date',req:1},{k:'time',l:'الوقت',type:'time',def:localTime(s.scheduled_at)},{k:'postponement_reason',l:'سبب التأجيل',req:1,full:1}],
-  {date:today()},`data-id="${s.id}" data-stage="${s.stage_id}"`,{btn:'تأجيل الجلسة'})};
+  {date:today()},`data-id="${esc(s.id)}" data-stage="${esc(s.stage_id)}"`,{btn:'تأجيل الجلسة'})};
 /* two records: the old session becomes "postponed" and a new one is scheduled after it */
 FORM.postponeSession=async(v,d,f)=>{const s=ROWS.get(d.id);busy(f,true);
  try{
@@ -107,7 +107,7 @@ LIST.clients=async()=>{const rows=keep(await api('GET','/api/clients',{query:{q:
 PAGES.clients=async()=>{const list=await LIST.clients();
  return head({title:'العملاء',actions:`<button class="btn primary" data-act="newClient">${icon('plus',16)} عميل جديد</button>`})+`<section class="card"><div class="toolbar"><input type="search" placeholder="ابحث بالاسم أو الهاتف أو رقم الهوية" value="${esc(ui.f.clients.q)}" data-input="filter" data-p="clients" data-key="q"></div><div id="list">${list}</div></section>`};
 ACT.newClient=()=>openDrawer('عميل جديد','saveClient',SCH.client,{type:'individual'},'',{btn:'إضافة العميل'});
-ACT.editClient=d=>openDrawer('تعديل العميل','saveClient',SCH.client,ROWS.get(d.id),`data-id="${d.id}"`);
+ACT.editClient=d=>openDrawer('تعديل العميل','saveClient',SCH.client,ROWS.get(d.id),`data-id="${esc(d.id)}"`);
 FORM.saveClient=async(v,d,f)=>{busy(f,true);
  try{
   await api(d.id?'PATCH':'POST',d.id?`/api/clients/${d.id}`:'/api/clients',{body:clean(v)});
@@ -125,7 +125,7 @@ const clientStats=f=>strip([{l:'الأتعاب المتفق عليها',v:money(
  {l:'المستحق',v:money(f.invoice_due),s:num(f.unallocated)>0?'مقبوض غير مخصّص '+money(f.unallocated):''}]);
 const clientReceiptsCard=(c,f,rows)=>card('مقبوضات العميل',
  `<div class="cb muted">المقبوض ${money(f.received)}، غير المخصّص ${money(f.unallocated)}</div>`+receiptTable(rows,{clientCol:false}),
- {pad:false,actions:`<button class="btn sm" data-act="newReceipt" data-client="${c.id}">${icon('plus',14)} مقبوض جديد</button>`});
+ {pad:false,actions:`<button class="btn sm" data-act="newReceipt" data-client="${esc(c.id)}">${icon('plus',14)} مقبوض جديد</button>`});
 async function loadClient(id){
  const q={query:{client_id:id,limit:200}},base=`/api/clients/${id}`;
  return Promise.all([api('GET',base),api('GET',base+'/finance'),api('GET','/api/cases',q),api('GET','/api/invoices',q),
@@ -143,7 +143,7 @@ PAGES.client=async id=>{
  if(tab==='exec')body=card('',clientExecs(execs),{pad:false});
  if(tab==='office')body=card('',clientOffice(offices),{pad:false});
  if(tab==='files')body=filesCard('مرفقات العميل',`/api/clients/${c.id}/attachments`,files,'لا توجد مرفقات للعميل.');
- return head({parent:['العملاء','clients'],title:esc(c.name),sub:[esc(lbl('ClientType',c.type)),c.phone&&bdi(c.phone),esc(c.email||'')],actions:`<button class="btn" data-act="editClient" data-id="${c.id}">${icon('edit',16)} تعديل</button>`})+
+ return head({parent:['العملاء','clients'],title:esc(c.name),sub:[esc(lbl('ClientType',c.type)),c.phone&&bdi(c.phone),esc(c.email||'')],actions:`<button class="btn" data-act="editClient" data-id="${esc(c.id)}">${icon('edit',16)} تعديل</button>`})+
  clientStats(finance)+tabsBar('client',[['cases','القضايا',cases.length],['invoices','الفواتير',invoices.length],['receipts','المقبوضات',receipts.length],['exec','التنفيذ',execs.length],['office','ملفات المكتب',offices.length],['files','المرفقات',files.length]],tab)+body};
 /* ===== money pages: shared ===== */
 Object.assign(ui.f,{invoices:{status:'',payment_status:'',client_id:'',matter_id:'',q:''},
@@ -214,7 +214,7 @@ ERR_PATTERNS.push([/^Only ([\d.]+) of this receipt is left to allocate$/,m=>`ا�
  [/^Only ([\d.]+) is owed on this target$/,m=>`المستحق على هذا البند ${money(m[1])} فقط`]);
 /* ===== invoices list ===== */
 const INVOICE_LIST_COLS=[
- {h:'العميل',f:i=>`<a data-go="client-${i.client_id}" class="cell-title">${esc(i.client_name||'—')}</a><div class="muted">${esc(i.matter_title||'—')}</div>`},
+ {h:'العميل',f:i=>`<a data-go="client-${esc(i.client_id)}" class="cell-title">${esc(i.client_name||'—')}</a><div class="muted">${esc(i.matter_title||'—')}</div>`},
  {h:'الرقم',f:i=>`<bdi class="num">${esc(i.number)}</bdi>`},
  {h:'التاريخ',f:i=>dt(i.issued_on),cls:'hide-m'},
  {h:'القيمة',cls:'n',f:i=>money(i.total)},
@@ -239,18 +239,18 @@ PAGES.invoices=async()=>{
 ACT.invPay=(d,btn)=>{press(btn);ui.f.invoices.payment_status=d.v;refresh()};
 /* ===== invoice page ===== */
 function invoiceHead(inv){
- const btn=(act,cls,label,extra='')=>`<button class="btn ${cls}" data-act="${act}" data-id="${inv.id}" ${extra}>${label}</button>`;
+ const btn=(act,cls,label,extra='')=>`<button class="btn ${cls}" data-act="${act}" data-id="${esc(inv.id)}" ${extra}>${label}</button>`;
  const edit=btn('editInvoice','',icon('edit',16)+' تعديل');
  let actions;
  if(inv.status==='draft')actions=edit+btn('issueInvoice','primary','إصدار الفاتورة')+btn('delInvoice','danger',icon('trash',16)+' حذف');
- else if(inv.status==='issued')actions=edit+(num(inv.remaining)>0?btn('newReceipt','primary','تسجيل دفعة',`data-client="${inv.client_id}" data-invoice="${inv.id}" data-amount="${esc(inv.remaining)}"`):'')+btn('cancelInvoice','danger','إلغاء الفاتورة');
+ else if(inv.status==='issued')actions=edit+(num(inv.remaining)>0?btn('newReceipt','primary','تسجيل دفعة',`data-client="${esc(inv.client_id)}" data-invoice="${esc(inv.id)}" data-amount="${esc(inv.remaining)}"`):'')+btn('cancelInvoice','danger','إلغاء الفاتورة');
  else actions=btn('editInvoice','',icon('edit',16)+' تعديل الملاحظات');
  const status=inv.status==='issued'?esc(lbl('InvoiceStatus','issued')):'';
  return head({parent:['الفواتير','invoices'],title:`فاتورة ${bdi(inv.number)}`,sub:[status,invoiceBadge(inv)],actions});
 }
 function invoiceStrip(inv){
- const client=`<a data-go="client-${inv.client_id}">${esc(inv.client_name||'—')}</a>`;
- const file=`<a data-go="${matterGo(inv.matter_type,inv.matter_id)}">${esc(inv.matter_title||'—')}</a> ${bdi(inv.internal_no)}`;
+ const client=`<a data-go="client-${esc(inv.client_id)}">${esc(inv.client_name||'—')}</a>`;
+ const file=`<a data-go="${esc(matterGo(inv.matter_type,inv.matter_id))}">${esc(inv.matter_title||'—')}</a> ${bdi(inv.internal_no)}`;
  const due=inv.status==='issued'?dueTag(inv.due_on,inv.payment_status==='paid'):dt(inv.due_on);
  return strip([{l:'العميل',v:client},{l:'الملف',v:file},{l:'تاريخ الإصدار',v:dt(inv.issued_on)},{l:'الاستحقاق',v:due},{l:'الإجمالي',v:money(inv.total)},{l:'المسدَّد',v:money(inv.paid)},{l:'المتبقي',v:money(inv.remaining)}]);
 }
@@ -311,7 +311,7 @@ CHG.invoiceMatter=async(d,el)=>{const seq=++_fileClientsSeq;
 ACT.editInvoice=async d=>{
  const inv=ROWS.get(d.id);let rows=[];
  if(inv.status==='draft'){try{rows=await api('GET',`/api/matters/${inv.matter_id}/clients`)}catch(e){return fail(e)}}
- openDrawer('تعديل الفاتورة','saveInvoice',invoiceEditFields(inv,rows),inv,`data-id="${inv.id}"`)};
+ openDrawer('تعديل الفاتورة','saveInvoice',invoiceEditFields(inv,rows),inv,`data-id="${esc(inv.id)}"`)};
 async function updateInvoice(v,d,f){
  busy(f,true);
  try{
@@ -335,7 +335,7 @@ FORM.saveInvoice=async(v,d,f)=>{
   say('تم إنشاء الفاتورة كمسودة');closeOverlay();go('invoice-'+inv.id);
  }catch(e){fail(e)}
  finally{busy(f,false)}};
-ACT.issueInvoice=d=>openDrawer('إصدار الفاتورة','issueInvoice',[{k:'issued_on',l:'تاريخ الإصدار',type:'date'}],{issued_on:today()},`data-id="${d.id}"`,{btn:'إصدار الفاتورة',note:'بعد الإصدار لا يمكن تعديل بنود الفاتورة أو حذفها.'});
+ACT.issueInvoice=d=>openDrawer('إصدار الفاتورة','issueInvoice',[{k:'issued_on',l:'تاريخ الإصدار',type:'date'}],{issued_on:today()},`data-id="${esc(d.id)}"`,{btn:'إصدار الفاتورة',note:'بعد الإصدار لا يمكن تعديل بنود الفاتورة أو حذفها.'});
 FORM.issueInvoice=async(v,d,f)=>{busy(f,true);
  try{await api('POST',`/api/invoices/${d.id}/issue`,{body:{issued_on:v.issued_on||null}});say('تم إصدار الفاتورة');closeOverlay();refresh()}
  catch(e){fail(e)}
@@ -351,7 +351,7 @@ const receiptBadge=r=>state(lbl('ReceiptEntryStatus',r.entry_status),RECEIPT_CLS
 /* shared by the receipts list and the client page */
 function receiptTable(rows,{clientCol=true,emptyText='لا توجد مقبوضات'}={}){
  return table([{h:'التاريخ',f:r=>dt(r.received_on)},
-  ...(clientCol?[{h:'العميل',f:r=>`<a data-go="client-${r.client_id}" class="cell-title">${esc(r.client_name||'—')}</a>`}]:[]),
+  ...(clientCol?[{h:'العميل',f:r=>`<a data-go="client-${esc(r.client_id)}" class="cell-title">${esc(r.client_name||'—')}</a>`}]:[]),
   {h:'المبلغ',cls:'n',f:r=>money(r.amount)},
   {h:'الطريقة',f:r=>esc(lbl('PaymentMethod',r.method))+(r.reference?`<div class="muted">${bdi(r.reference)}</div>`:'')},
   {h:'المخصّص',cls:'n',f:r=>money(r.allocated)},
@@ -374,11 +374,11 @@ function receiptHead(r){
  const posted=r.entry_status==='posted';
  return head({parent:['المقبوضات','receipts'],title:'مقبوض من '+esc(r.client_name||'—'),
   sub:[receiptBadge(r)],
-  actions:posted?`<button class="btn" data-act="editReceipt" data-id="${r.id}">${icon('edit',16)} تعديل</button><button class="btn danger" data-act="voidReceipt" data-id="${r.id}">إلغاء المقبوض</button>`:''});
+  actions:posted?`<button class="btn" data-act="editReceipt" data-id="${esc(r.id)}">${icon('edit',16)} تعديل</button><button class="btn danger" data-act="voidReceipt" data-id="${esc(r.id)}">إلغاء المقبوض</button>`:''});
 }
 const receiptStrip=r=>strip([{l:'المبلغ',v:money(r.amount)},{l:'المخصّص',v:money(r.allocated)},{l:'غير المخصّص',v:money(r.unallocated)}]);
 function receiptInfoCard(r){
- return card('بيانات المقبوض',dl([['العميل',`<a data-go="client-${r.client_id}">${esc(r.client_name||'—')}</a>`],
+ return card('بيانات المقبوض',dl([['العميل',`<a data-go="client-${esc(r.client_id)}">${esc(r.client_name||'—')}</a>`],
   ['تاريخ القبض',dt(r.received_on)],['طريقة الدفع',esc(lbl('PaymentMethod',r.method))],
   ['المرجع',r.reference?bdi(r.reference):''],['المستلم',esc(r.received_by_name||'')],
   ['ملف السند',attLink(r.receipt_attachment_id,'عرض السند')]]));
@@ -387,12 +387,12 @@ function receiptInfoCard(r){
 function allocationsCard(r,files){
  const posted=r.entry_status==='posted';
  const fileCell=a=>{const m=files.find(x=>x.id===a.matter_id);
-  return m?`<a data-go="${matterGo(m.type,m.id)}">${esc(m.title)}</a><div class="muted">${bdi(m.internal_no)}</div>`:dash};
+  return m?`<a data-go="${esc(matterGo(m.type,m.id))}">${esc(m.title)}</a><div class="muted">${bdi(m.internal_no)}</div>`:dash};
  const cols=[{h:'التاريخ',f:a=>dt(localDate(a.created_at))},{h:'البند',f:a=>esc(a.description||'—')},
-  {h:'الفاتورة',f:a=>a.invoice_id?`<a data-go="invoice-${a.invoice_id}">${bdi(a.invoice_number)}</a>`:dash},
+  {h:'الفاتورة',f:a=>a.invoice_id?`<a data-go="invoice-${esc(a.invoice_id)}">${bdi(a.invoice_number)}</a>`:dash},
   {h:'الملف',f:fileCell},{h:'المبلغ',cls:'n',f:a=>money(a.amount)},
-  ...(posted?[{h:'',f:a=>`<div class="rowact"><button class="btn ghost sm" data-act="releaseAllocation" data-id="${a.id}">إلغاء التخصيص</button></div>`}]:[])];
- const actions=posted&&num(r.unallocated)>0?`<button class="btn sm" data-act="allocateReceipt" data-id="${r.id}">${icon('plus',14)} تخصيص المبلغ</button>`:'';
+  ...(posted?[{h:'',f:a=>`<div class="rowact"><button class="btn ghost sm" data-act="releaseAllocation" data-id="${esc(a.id)}">إلغاء التخصيص</button></div>`}]:[])];
+ const actions=posted&&num(r.unallocated)>0?`<button class="btn sm" data-act="allocateReceipt" data-id="${esc(r.id)}">${icon('plus',14)} تخصيص المبلغ</button>`:'';
  return card('تخصيص المقبوض',table(cols,r.allocations,{emptyText:posted?'لم يُخصَّص هذا المقبوض بعد':'لا توجد تخصيصات'}),{pad:false,actions});
 }
 PAGES.receipt=async id=>{
@@ -452,7 +452,7 @@ CHG.receiptClient=async(d,el)=>{const seq=++_targetSeq;
   if(seq===_targetSeq)setSelect('target',[NO_TARGET,...targets])}catch(e){fail(e)}};
 ACT.editReceipt=async d=>{const r=ROWS.get(d.id);
  try{await loadDirectory()}catch(e){return fail(e)}
- openDrawer('تعديل المقبوض','saveReceipt',receiptFields(false),r,`data-id="${r.id}" data-client="${r.client_id}"`)};
+ openDrawer('تعديل المقبوض','saveReceipt',receiptFields(false),r,`data-id="${esc(r.id)}" data-client="${esc(r.client_id)}"`)};
 FORM.saveReceipt=async(v,d,f)=>{busy(f,true);
  try{
   const client=v.client_id||d.client;
@@ -473,7 +473,7 @@ ACT.allocateReceipt=async d=>{const r=ROWS.get(d.id);let targets;
  try{targets=await loadTargets(r.client_id)}catch(e){return fail(e)}
  if(!targets.length)return toast('لا توجد فواتير صادرة أو أقساط أتعاب مستحقة على هذا العميل','error');
  openDrawer('تخصيص المقبوض','allocateReceipt',[{k:'target',l:'التخصيص على',type:'select',opts:[['','اختر'],...targets],req:1,full:1},
-  {k:'amount',l:`المبلغ (المتاح ${money(r.unallocated)})`,ph:'أقصى مبلغ ممكن',type:'number'}],{},`data-id="${r.id}"`,{btn:'تخصيص المبلغ'})};
+  {k:'amount',l:`المبلغ (المتاح ${money(r.unallocated)})`,ph:'أقصى مبلغ ممكن',type:'number'}],{},`data-id="${esc(r.id)}"`,{btn:'تخصيص المبلغ'})};
 FORM.allocateReceipt=async(v,d,f)=>{busy(f,true);
  try{await api('POST',`/api/receipts/${d.id}/allocations`,{body:allocationBody(v.target,v.amount)});say('تم التخصيص');closeOverlay();refresh()}
  catch(e){fail(e)}
@@ -484,7 +484,7 @@ ACT.releaseAllocation=d=>confirmDlg(`يعود المبلغ${allocationName(ROWS.
  {title:'إلغاء التخصيص؟',btn:'إلغاء التخصيص'});
 /* the drawer itself carries the warning, so no second dialog follows it */
 ACT.voidReceipt=d=>{const r=ROWS.get(d.id);
- openDrawer('إلغاء المقبوض','voidReceipt',[{k:'reason',l:'سبب الإلغاء',type:'textarea',full:1,ph:'مثال: أُدخل مرتين'}],{},`data-id="${d.id}"`,
+ openDrawer('إلغاء المقبوض','voidReceipt',[{k:'reason',l:'سبب الإلغاء',type:'textarea',full:1,ph:'مثال: أُدخل مرتين'}],{},`data-id="${esc(d.id)}"`,
   {btn:'إلغاء المقبوض',cls:'danger',note:`سيُلغى مقبوض ${money(r.amount)} من ${r.client_name||'—'} نهائياً ولا يمكن التراجع. تُلغى كل تخصيصاته، فتعود الفواتير والأقساط غير مسدّدة بقدرها.`})};
 FORM.voidReceipt=async(v,d,f)=>{busy(f,true);
  try{await api('POST',`/api/receipts/${d.id}/void`,{body:{reason:v.reason.trim()||null}});say('تم إلغاء المقبوض');closeOverlay();refresh()}
@@ -533,7 +533,7 @@ ACT.newExpense=async d=>{
  openDrawer(onFile?'مصروف على ملف':'مصروف جديد','saveExpense',expenseFields({create:true,onFile}),{spent_on:today(),kind:'expense',matter_id:d.matter||''},'',{btn:'إضافة المصروف'})};
 ACT.editExpense=async d=>{const x=ROWS.get(d.id);
  try{await loadLists('expense_category')}catch(e){return fail(e)}
- openDrawer('تعديل المصروف','saveExpense',expenseFields({}),x,`data-id="${x.id}" data-matter="${x.matter_id||''}"`)};
+ openDrawer('تعديل المصروف','saveExpense',expenseFields({}),x,`data-id="${esc(x.id)}" data-matter="${esc(x.matter_id)}"`)};
 FORM.saveExpense=async(v,d,f)=>{busy(f,true);
  try{
   const matter=d.id?(d.matter||''):(v.matter_id||'');

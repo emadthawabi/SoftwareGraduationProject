@@ -26,6 +26,7 @@ from app.models.client import Client
 from app.models.matter import Matter, MatterStatus, MatterType
 from app.models.shared import LawyerRole, MatterClient, MatterLawyer
 from app.schemas.case import CASE_FIELDS, MATTER_FIELDS, CaseCreate, CaseOut, CaseUpdate
+from app.services import money_locks
 from app.services.audit import audit_archive, audit_create, audit_update, snapshot
 from app.services.matter_people import principal_clients, principal_lawyers
 from app.services.stages import current_stages, next_sessions, opponent_names
@@ -196,7 +197,9 @@ def delete_case(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    money_locks.lock_matters(db, auth, [case_id])
     matter, case = load_case(db, auth, case_id)
+    money_locks.refuse_if_money(db, auth, matter.id)
     soft_delete(db, auth, case)
     soft_delete(db, auth, matter)
     db.commit()

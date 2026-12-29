@@ -135,9 +135,11 @@ def update_procedure(
     procedure = load_item(db, auth, Procedure, item_id, "Procedure not found")
     before = snapshot(procedure)
     changes = body.model_dump(exclude_unset=True)
-    apply_changes(procedure, changes, auth)
-    if "stage_id" in changes:
-        check_stage(db, auth, procedure)
+    # the checks query the database; without this SQLAlchemy would write the unchecked ids first (a 500)
+    with db.no_autoflush:
+        apply_changes(procedure, changes, auth)
+        if "stage_id" in changes:
+            check_stage(db, auth, procedure)
     return update_item(db, auth, procedure, before)
 
 
@@ -200,9 +202,11 @@ def update_required(
     item = load_item(db, auth, RequiredItem, item_id, "Required item not found")
     before = snapshot(item)
     changes = body.model_dump(exclude_unset=True)
-    apply_changes(item, changes, auth)
-    if "attachment_id" in changes:
-        check_attachment(db, auth, item.attachment_id, item.matter_id, "attachment_id")
+    # the checks query the database; without this SQLAlchemy would write the unchecked ids first (a 500)
+    with db.no_autoflush:
+        apply_changes(item, changes, auth)
+        if "attachment_id" in changes:
+            check_attachment(db, auth, item.attachment_id, item.matter_id, "attachment_id")
     stamp_tick(item, item.status == RequiredItemStatus.received, "received_on")
     return update_item(db, auth, item, before)
 
@@ -325,11 +329,13 @@ def update_task(
     task = load_item(db, auth, Task, item_id, "Task not found")
     before = snapshot(task)
     changes = body.model_dump(exclude_unset=True)
-    apply_changes(task, changes, auth)
-    if changes.get("assignee_id") is not None:
-        check_lawyer(db, auth, task.assignee_id, "assignee_id")
-    if "attachment_id" in changes:
-        check_attachment(db, auth, task.attachment_id, task.matter_id, "attachment_id")
+    # the checks query the database; without this SQLAlchemy would write the unchecked ids first (a 500)
+    with db.no_autoflush:
+        apply_changes(task, changes, auth)
+        if changes.get("assignee_id") is not None:
+            check_lawyer(db, auth, task.assignee_id, "assignee_id")
+        if "attachment_id" in changes:
+            check_attachment(db, auth, task.attachment_id, task.matter_id, "attachment_id")
     stamp_tick(task, task.status == TaskStatus.done, "done_on")
     return update_item(db, auth, task, before)
 

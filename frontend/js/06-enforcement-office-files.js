@@ -35,7 +35,7 @@ function attachCell(matterId,atts,attId,patch,field,label,accept='image/*,applic
  const a=attId&&atts.find(x=>x.id===attId);
  if(a)return fileChip(a,'delAtt');
  if(attId)return attLink(attId);
- return `<label class="btn sm filebtn">${icon('upload',14)} ${label}<input type="file" ${accept?`accept="${accept}"`:''} data-change="linkFile" data-matter="${matterId}" data-patch="${patch}" data-field="${field}"></label>`}
+ return `<label class="btn sm filebtn">${icon('upload',14)} ${label}<input type="file" ${accept?`accept="${accept}"`:''} data-change="linkFile" data-matter="${esc(matterId)}" data-patch="${esc(patch)}" data-field="${field}"></label>`}
 CHG.linkFile=async(d,el)=>{const file=el.files[0];if(!file)return;
  try{const a=await upload(`/api/matters/${d.matter}/attachments`,file);
   await api('PATCH',d.patch,{body:{[d.field]:a.id}});say('تم رفع الملف');refresh()}
@@ -67,9 +67,9 @@ const requiredCard=(title,matterId,reqs,label,btn)=>card(title,`<div class="cb">
 /* the next request (exec) or next action (office): what is pending, and a form to change it */
 function nextTaskCard({title,label,dateLabel,ph,id,kind,task,lawyer,save,done}){
  const current=task?`<div class="bold">${esc(task.text)}</div><div>${dateLabel}: ${dueTag(task.due_on)}</div>`:'<div class="muted">لا يوجد</div>';
- return card(title,`<div class="cb">${current}</div><form class="inline-form" data-form="saveNextTask" data-id="${id}" data-kind="${kind}" data-task="${task?.id||''}" data-lawyer="${lawyer?.id||''}">
+ return card(title,`<div class="cb">${current}</div><form class="inline-form" data-form="saveNextTask" data-id="${esc(id)}" data-kind="${kind}" data-task="${esc(task?.id)}" data-lawyer="${esc(lawyer?.id)}">
  ${fld({k:'text',l:label,ph,wide:1},{text:task?.text})}${fld({k:'due_on',l:dateLabel,type:'date'},{due_on:task?.due_on})}
- <button class="btn">${save}</button>${task?`<button type="button" class="btn" data-act="nextTaskDone" data-task="${task.id}">${icon('check',16)} ${done}</button>`:''}</form>`,{pad:false});
+ <button class="btn">${save}</button>${task?`<button type="button" class="btn" data-act="nextTaskDone" data-task="${esc(task.id)}">${icon('check',16)} ${done}</button>`:''}</form>`,{pad:false});
 }
 const debtorNames=x=>x.debtors.map(p=>p.name).join('، ');
 
@@ -112,7 +112,7 @@ ACT.newExec=async()=>{
  openDrawer('ملف تنفيذي جديد','saveExec',SCH.execNew,{status:'open',department:'دائرة تنفيذ نابلس',lawyer_id:ME.id,opened_on:today()},'',{btn:'إضافة الملف'})};
 ACT.editExec=async d=>{
  try{await loadCaseOpts()}catch(e){return fail(e)}
- openDrawer('تعديل الملف التنفيذي','saveExec',SCH.execEdit,ROWS.get(d.id),`data-id="${d.id}"`)};
+ openDrawer('تعديل الملف التنفيذي','saveExec',SCH.execEdit,ROWS.get(d.id),`data-id="${esc(d.id)}"`)};
 FORM.saveExec=async(v,d,f)=>{busy(f,true);
  try{
   const b=clean(v);
@@ -143,7 +143,7 @@ const EXEC_EXTRA={
  history:async d=>{const [hist]=await Promise.all([api('GET',`/api/matters/${d.e.id}/history`,{query:{limit:100}}),loadClients()]);return {hist}},
 };
 function execHead(d){
- const e=d.e,name=e.exec_no||e.title,btn=(act,cls,label)=>`<button class="btn ${cls}" data-act="${act}" data-id="${e.id}">${label}</button>`;
+ const e=d.e,name=e.exec_no||e.title,btn=(act,cls,label)=>`<button class="btn ${cls}" data-act="${act}" data-id="${esc(e.id)}">${label}</button>`;
  return head({parent:['القضايا التنفيذية','exec'],title:esc(name),
   sub:[statusBadge(e.status),archivedBadge(e),versus(e.principal_client?.name,debtorNames(e))],
   actions:btn('editExec','',icon('edit',16)+' تعديل')+(e.archived_at?'':btn('archiveExec','','أرشفة'))+btn('delExec','danger',icon('trash',16)+' حذف')});
@@ -157,10 +157,10 @@ function execInfo(e){
  let original=caseNo;
  if(e.original_case_id){
   const title=(CACHE.cases||[]).find(c=>c.id===e.original_case_id)?.title||'القضية الأصلية';
-  original=`<a data-go="case-${e.original_case_id}">${esc(title)}</a>${caseNo?'، '+caseNo:''}`;
+  original=`<a data-go="case-${esc(e.original_case_id)}">${esc(title)}</a>${caseNo?'، '+caseNo:''}`;
  }
  const lp=e.last_procedure;
- return card('بيانات الملف',dl([['الموكل (الدائن)',pc?`<a data-go="client-${pc.id}">${esc(pc.name)}</a>`:''],['المدين',esc(debtorNames(e))],['دائرة التنفيذ',esc(e.department||'')],
+ return card('بيانات الملف',dl([['الموكل (الدائن)',pc?`<a data-go="client-${esc(pc.id)}">${esc(pc.name)}</a>`:''],['المدين',esc(debtorNames(e))],['دائرة التنفيذ',esc(e.department||'')],
   ['الدعوى الأصلية',original],['رقم الملف في المكتب',bdi(e.internal_no)],['المحامي المسؤول',esc(e.principal_lawyer?.name||'')],
   ['آخر إجراء',lp?`${esc(lp.text)} <span class="muted">${dt(lp.done_on)}</span>`:'',1],['سند التنفيذ',esc(e.bond||''),1],['ملاحظات',esc(e.notes||''),1]]));
 }
@@ -173,7 +173,7 @@ const PAY_COLS=d=>[{h:'تاريخ القبض',f:x=>dt(x.paid_on)},
 function execPaymentsTab(d){
  const id=d.e.id;
  const add=inl('itemAdd',[{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'paid_on',l:'تاريخ القبض',type:'date',def:today()},{k:'notes',l:'البيان',ph:'مثال: الدفعة الثالثة',wide:1},{k:'file',l:'سند القبض (اختياري)',type:'file',accept:'image/*,application/pdf'}],
-  `${itemAttrs('payments',id)} data-matter="${id}" data-file-field="receipt_attachment_id"`,'تسجيل دفعة');
+  `${itemAttrs('payments',id)} data-matter="${esc(id)}" data-file-field="receipt_attachment_id"`,'تسجيل دفعة');
  return card('الدفعات المقبوضة في الملف',table(PAY_COLS(d),d.pays,{emptyText:'لا توجد دفعات مسجلة'})+add,{pad:false});
 }
 const HANDOVER_COLS=d=>[{h:'التاريخ',f:x=>dt(x.handed_on)},{h:'الموكل',f:x=>esc(x.client_name||'—')},
@@ -184,14 +184,14 @@ const HANDOVER_COLS=d=>[{h:'التاريخ',f:x=>dt(x.handed_on)},{h:'الموك
 function execHandoversTab(d){
  const e=d.e;
  return card('تسليم المبالغ للموكل',table(HANDOVER_COLS(d),d.disb,{emptyText:'لم يُسلَّم للموكل أي مبلغ بعد'}),
-   {pad:false,actions:`<button class="btn sm" data-act="newHandover" data-id="${e.id}">${icon('plus',14)} تسليم مبلغ</button>`})+
+   {pad:false,actions:`<button class="btn sm" data-act="newHandover" data-id="${esc(e.id)}">${icon('plus',14)} تسليم مبلغ</button>`})+
   '<p class="note">لا يمكن أن يتجاوز مجموع المسلَّم المبلغ المقبوض.</p>';
 }
 ACT.newHandover=d=>{const e=ROWS.get(d.id);
  if(!execFileClients.length)return toast('اربط موكلاً بالملف أولاً (تبويب المدينون والأطراف)','error');
  openDrawer('تسليم مبلغ للموكل','itemAdd',[...HANDOVER_FIELDS,{k:'file',l:'سند التسليم (اختياري)',type:'file',accept:'image/*,application/pdf',full:1}],
   {client_id:e.principal_client?.id||execFileClients[0].client_id,amount:num(e.not_handed_over)>0?e.not_handed_over:'',handed_on:today(),method:'cash',handled_by_id:ME.id},
-  `${itemAttrs('handovers',d.id)} data-matter="${d.id}" data-file-field="receipt_attachment_id"`,{btn:'تسجيل التسليم'})};
+  `${itemAttrs('handovers',d.id)} data-matter="${esc(d.id)}" data-file-field="receipt_attachment_id"`,{btn:'تسجيل التسليم'})};
 const debtorRow=x=>`<div class="row"><div class="grow"><div class="bold">${esc(x.name)}</div><div class="muted">${esc([x.address,x.notes].filter(Boolean).join('، ')||'بلا عنوان')}</div></div>${itemBtns('debtors',x.id)}</div>`;
 function execPartiesTab(d){
  const id=d.e.id;
@@ -232,7 +232,7 @@ LIST.office=async()=>{const f=ui.f.office,archived=f.status==='archived';
  return table(OFFICE_COLS,rows,{go:x=>'office-'+x.id,emptyText:emptyList('لا توجد ملفات مطابقة','office')})};
 /* open tasks per user; clicking one filters the list */
 const workloadCard=w=>{const on=ui.f.office.lawyer===w.user_id;
- return `<button class="stat" aria-pressed="${on}" title="${on?'عرض ملفات كل المحامين':'عرض ملفات '+esc(w.name)}" data-act="ofLawyer" data-v="${w.user_id}"><div class="l">${esc(w.name)}${on?' (المعروض الآن)':''}</div><div class="v">المهام المفتوحة: ${w.open_tasks}</div><div class="s">${w.overdue_tasks?`<span class="late">متأخرة: ${w.overdue_tasks}</span>`:'لا مهام متأخرة'}</div></button>`};
+ return `<button class="stat" aria-pressed="${on}" title="${on?'عرض ملفات كل المحامين':'عرض ملفات '+esc(w.name)}" data-act="ofLawyer" data-v="${esc(w.user_id)}"><div class="l">${esc(w.name)}${on?' (المعروض الآن)':''}</div><div class="v">المهام المفتوحة: ${w.open_tasks}</div><div class="s">${w.overdue_tasks?`<span class="late">متأخرة: ${w.overdue_tasks}</span>`:'لا مهام متأخرة'}</div></button>`};
 async function officeListPage(){
  const [work,list]=await Promise.all([api('GET','/api/tasks/workload'),LIST.office(),loadDirectory()]);
  const f=ui.f.office,rows=work.filter(w=>w.role!=='secretary'||w.open_tasks);
@@ -265,7 +265,7 @@ function officeFields(kind,isNew){
   ...(kind==='company'?COMPANY_FIELDS:kind==='land'?LAND_FIELDS:[]),
   {k:'notes',l:'ملاحظات',type:'textarea',full:1}]}
 function openOfficeDrawer(vals,id){const kind=vals.kind||'general';
- openDrawer(id?'تعديل الملف':'ملف مكتب جديد','saveOffice',officeFields(kind,!id),vals,id?`data-id="${id}" data-kind="${kind}"`:'',id?{}:{btn:'إضافة الملف'})}
+ openDrawer(id?'تعديل الملف':'ملف مكتب جديد','saveOffice',officeFields(kind,!id),vals,id?`data-id="${esc(id)}" data-kind="${esc(kind)}"`:'',id?{}:{btn:'إضافة الملف'})}
 CHG.officeKind=(d,el)=>openOfficeDrawer(Object.fromEntries(new FormData(el.form).entries()));  // shows the company / land block of the chosen kind
 ACT.newOffice=async()=>{
  try{await Promise.all([loadClients(),loadDirectory()])}catch(e){return fail(e)}
@@ -310,8 +310,8 @@ const OFFICE_EXTRA={
 const tasksFinished=d=>d.tasks.filter(t=>t.status==='done').length;
 const papersReceived=d=>d.reqs.filter(r=>r.status==='received').length;
 function officeHead(d){
- const o=d.o,btn=(act,cls,label)=>`<button class="btn ${cls}" data-act="${act}" data-id="${o.id}">${label}</button>`;
- const toggle=`<button class="btn" data-act="toggleOffice" data-id="${o.id}" data-status="${o.status}">${o.status==='closed'?'إعادة فتح':'إغلاق الملف'}</button>`;
+ const o=d.o,btn=(act,cls,label)=>`<button class="btn ${cls}" data-act="${act}" data-id="${esc(o.id)}">${label}</button>`;
+ const toggle=`<button class="btn" data-act="toggleOffice" data-id="${esc(o.id)}" data-status="${esc(o.status)}">${o.status==='closed'?'إعادة فتح':'إغلاق الملف'}</button>`;
  return head({parent:['ملفات المكتب','office'],title:esc(o.title),
   sub:[statusBadge(o.status),archivedBadge(o),`النوع: ${esc(lbl('OfficeFileKind',o.kind))}`,esc(o.principal_client?.name||'')],
   actions:toggle+btn('editOffice','',icon('edit',16)+' تعديل')+(o.archived_at?'':btn('archiveOffice','','أرشفة'))+btn('delOffice','danger',icon('trash',16)+' حذف')});
@@ -320,7 +320,7 @@ const officeTabs=(d,tab)=>tabsBar('office',[['overview','نظرة عامة'],['t
 function officeInfoCard(o){
  const pc=o.principal_client;
  const closed=o.status==='closed'?[['تاريخ الإغلاق',dt(o.closed_on)],['سبب الإغلاق',esc(o.close_reason||'')]]:[];
- return card('بيانات الملف',dl([['الموكل',pc?`<a data-go="client-${pc.id}">${esc(pc.name)}</a>`:''],['نوع المعاملة',esc(o.classification||'')],
+ return card('بيانات الملف',dl([['الموكل',pc?`<a data-go="client-${esc(pc.id)}">${esc(pc.name)}</a>`:''],['نوع المعاملة',esc(o.classification||'')],
   ['رقم الملف في المكتب',bdi(o.internal_no)],['المحامي المسؤول',esc(o.principal_lawyer?.name||'')],['تاريخ فتح الملف',dt(o.opened_on)],
   ...closed,['الأتعاب المتفق عليها',moneyOr(o.agreed_fee)],['ملاحظات',esc(o.notes||''),1]]));
 }
@@ -338,7 +338,7 @@ const officeNextCard=o=>nextTaskCard({title:'الإجراء الذي يجب ال
 const officeOverviewTab=d=>`<div class="stack"><div class="grid g23"><div class="stack">${officeInfoCard(d.o)}</div><div class="stack">${officeNextCard(d.o)}</div></div>${officeDetailCard(d.o)}<div class="grid g2">${peopleCards(d.o.id,d.mcl,d.mlw)}</div></div>`;
 /* each task has one completed-work file */
 const OFFICE_TASK_COLS=d=>[
- {h:'',f:t=>`<input type="checkbox" ${t.status==='done'?'checked':''} data-act="itemToggle" data-sub="tasks" data-sid="${t.id}">`},
+ {h:'',f:t=>`<input type="checkbox" ${t.status==='done'?'checked':''} data-act="itemToggle" data-sub="tasks" data-sid="${esc(t.id)}">`},
  {h:'المهمة',f:t=>`<div class="cell-title">${esc(t.text)}</div><div class="muted">${t.assignee_id?esc(userName(t.assignee_id)):''}</div>`},
  {h:'الموعد',f:t=>t.status==='done'?`أُنجزت ${dt(t.done_on)}`:dueTag(t.due_on)},
  {h:'الملف المنجز',f:t=>attachCell(d.o.id,d.atts,t.attachment_id,`/api/tasks/${t.id}`,'attachment_id','رفع الملف المنجز','')},
@@ -353,9 +353,9 @@ function officeFeesTab(d){
  const o=d.o,paid=d.exps.filter(x=>x.kind==='paid_fee');
  const left=o.agreed_fee!=null?money(Math.max(0,num(o.agreed_fee)-num(o.fee_paid))):dash;
  const totals=strip([{l:'الأتعاب المتفق عليها',v:moneyOr(o.agreed_fee)},{l:'المدفوع من الأتعاب',v:money(o.fee_paid)},{l:'المتبقي',v:left},{l:'الرسوم المدفوعة',v:money(o.paid_fees)}]);
- const feeForm=` <div class="cb">المدفوع من الأتعاب يُحسب من المقبوضات المخصّصة لفواتير هذا الملف وأقساطه، ولا يُعدَّل يدوياً.</div><form class="inline-form" data-form="saveOfficeFee" data-id="${o.id}">${fld({k:'agreed_fee',l:'الأتعاب المتفق عليها (₪)',type:'number'},o)}<button class="btn">حفظ الأتعاب</button></form>`;
+ const feeForm=` <div class="cb">المدفوع من الأتعاب يُحسب من المقبوضات المخصّصة لفواتير هذا الملف وأقساطه، ولا يُعدَّل يدوياً.</div><form class="inline-form" data-form="saveOfficeFee" data-id="${esc(o.id)}">${fld({k:'agreed_fee',l:'الأتعاب المتفق عليها (₪)',type:'number'},o)}<button class="btn">حفظ الأتعاب</button></form>`;
  const addFee=inl('itemAdd',[{k:'description',l:'بيان الرسم',req:1,wide:1},{k:'amount',l:'المبلغ (₪)',type:'number',req:1},{k:'spent_on',l:'التاريخ',type:'date',def:today()},{k:'file',l:'السند (اختياري)',type:'file',accept:'.pdf,image/*'}],
-  `${itemAttrs('expenses',o.id)} data-kind="paid_fee" data-matter="${o.id}" data-file-field="voucher_attachment_id"`,'تسجيل رسم');
+  `${itemAttrs('expenses',o.id)} data-kind="paid_fee" data-matter="${esc(o.id)}" data-file-field="voucher_attachment_id"`,'تسجيل رسم');
  return totals+`<div class="stack">${card('الأتعاب',feeForm,{pad:false})}${card('الرسوم المدفوعة',table(matterExpCols,paid,{emptyText:'لا توجد رسوم مدفوعة'})+addFee,{pad:false})}${installmentsCard(o.id,d.inst)}</div>`;
 }
 FORM.saveOfficeFee=async(v,d,f)=>{busy(f,true);

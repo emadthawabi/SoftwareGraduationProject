@@ -84,5 +84,9 @@ class AuthSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())  # تاريخ الإنشاء
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))         # تاريخ الانتهاء
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # تاريخ الإلغاء
+    # rotated / logout / password / admin / reuse. Only a "rotated" token used again means theft.
+    revoked_reason: Mapped[str | None] = mapped_column(String(20))                # سبب الإلغاء
+    # The login this chain of refreshed sessions started with, to give it an end.
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())  # بداية الدخول
     user_agent: Mapped[str | None] = mapped_column(String(500))                   # المتصفح / الجهاز
     ip_address: Mapped[str | None] = mapped_column(String(45))                    # عنوان IP

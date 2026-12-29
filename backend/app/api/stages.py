@@ -159,8 +159,10 @@ def update_stage(
 ):
     stage = load_stage(db, auth, stage_id)
     before = snapshot(stage)
-    apply_changes(stage, body.model_dump(exclude_unset=True), auth)
-    check_stage(db, auth, stage)
+    # the checks query the database; without this SQLAlchemy would write the unchecked ids first (a 500)
+    with db.no_autoflush:
+        apply_changes(stage, body.model_dump(exclude_unset=True), auth)
+        check_stage(db, auth, stage)
     audit_update(db, auth, stage, before)
     db.commit()
     db.refresh(stage)

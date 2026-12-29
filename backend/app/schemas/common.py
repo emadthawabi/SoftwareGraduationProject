@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, ClassVar
 
@@ -18,6 +19,9 @@ PositiveMoney = Annotated[
     AfterValidator(lambda value: value.quantize(CENTS)),
 ]
 LongText = Annotated[str, Field(max_length=10000)]
+# Sums of days and time zones fail at the ends of Python's calendar, and no real file needs them.
+FIRST_DAY, LAST_DAY = date(1900, 1, 1), date(2200, 12, 31)
+Day = Annotated[date, Field(ge=FIRST_DAY, le=LAST_DAY)]
 
 
 class InModel(BaseModel):

@@ -92,7 +92,11 @@ they are in the الإدارة sidebar group, and anyone else gets a «غير م
 - Also shared: `strip`/`stat`, `sessionTable`, `procList`, `reqList`, `requiredCard`, `fileProcCard`, `nextTaskCard`, `installmentsCard`, `invoiceTable`, `peopleCards`, `historyCard`, `auditTable`;
   `loadDirectory`/`userOpts`/`userName` for lawyers, `loadCaseOpts`/`caseOpts` for case selects.
 - Attachments: `filesCard(title, path, rows, emptyText)` gives upload, preview, edit and delete.
-- Ids are UUID strings: `route()` keeps everything after the first `-` as the id.
+- Ids are UUID strings: `route()` takes everything after the first `-` as the id, and passes it on only if it is a
+  UUID (else «غير موجود»). Every id written into HTML goes through `esc()`; `api()` refuses a path with `..`, `//`,
+  `?` or a backslash (query values go in `{query}`).
+- One page holds one user's data: after a logout, or when another user logs in, the page reloads (`setUser`, and a
+  `BroadcastChannel` for the other tabs).
 - `tests/render_smoke.mjs` renders pages in Node against a running backend (see `tests/README.md`).
 
 ## Known limits of this build

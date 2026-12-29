@@ -51,13 +51,6 @@ def test_tests_and_notes_are_not_served(anon):
         assert anon.get(url).status_code == 404, url
 
 
-def test_swagger_pages_skip_the_content_policy(anon):
-    docs = anon.get("/docs")
-    assert docs.status_code == 200 and "content-security-policy" not in docs.headers
-    assert docs.headers["x-frame-options"] == "DENY"
-    assert "content-security-policy" in anon.get("/api/health").headers
-
-
 def test_attachment_file_may_be_framed_by_our_own_pages(lawyer_client):
     from tests.test_attachments import add
 

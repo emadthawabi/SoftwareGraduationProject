@@ -590,34 +590,39 @@ def fill(demo: Demo) -> None:
 
 # ----- choosing the office -----
 
-def find_admin(email: str | None) -> tuple[User | None, str]:
-    """The admin to act as, or (None, why not)."""
+def find_admin(email: str) -> User | None:
     with SessionLocal() as db:
-        admins = select(User).where(User.role == UserRole.admin, User.is_active.is_(True),
-                                    User.deleted_at.is_(None))
-        if email:
-            user = db.scalar(admins.where(User.email == email.strip().lower()))
-            return user, "" if user else "No active admin has this email."
-        offices = db.scalars(select(Office.id)).all()
-        if len(offices) != 1:
-            return None, f"Found {len(offices)} offices; say which one with --email <its admin's email>."
-        user = db.scalar(admins.where(User.office_id == offices[0]).order_by(User.created_at, User.id).limit(1))
-        return user, "" if user else "The office has no active admin."
+        return db.scalar(select(User).where(
+            User.email == email.strip().lower(), User.role == UserRole.admin,
+            User.is_active.is_(True), User.deleted_at.is_(None)))
 
 
-def already_seeded(office_id: uuid.UUID) -> bool:
-    with SessionLocal(info={"office_id": office_id}) as db:  # deleted files count: their numbers stay taken
-        return db.scalar(select(Matter.id).where(
-            Matter.office_id == office_id, Matter.internal_no.startswith(PREFIX)).limit(1)) is not None
+def has_files(office_id: uuid.UUID) -> bool:
+    with SessionLocal(info={"office_id": office_id}) as db:  # deleted ones count: it was in real use
+        return db.scalar(select(Matter.id).where(Matter.office_id == office_id).limit(1)) is not None
 
 
-def seed_demo(email: str | None = None) -> str:
+def confirmed(office_name: str) -> bool:
+    try:
+        typed = input(f'Demo data will be added to the office "{office_name}". There is no undo.\n'
+                      "Type the office name to continue: ")
+    except EOFError:
+        return False
+    return typed.strip() == office_name.strip()
+
+
+def seed_demo(email: str, yes: bool = False) -> str:
     """Add the demo data to one office and return a short summary."""
-    admin, problem = find_admin(email)
+    admin = find_admin(email)
     if admin is None:
-        return f"Nothing added. {problem}"
-    if already_seeded(admin.office_id):
-        return f"Nothing added. This office already has files numbered {PREFIX}…, so it was seeded before."
+        return "Nothing added. No active admin has this email."
+    if has_files(admin.office_id):
+        return "Nothing added. This office already has files; demo data would mix with its real records."
+    with SessionLocal() as db:
+        office_name = db.get(Office, admin.office_id).name
+    print(f"Office: {office_name}")
+    if not yes and not confirmed(office_name):
+        return "Nothing added. The office name did not match."
     auth = AuthContext(user_id=admin.id, office_id=admin.office_id, role=UserRole.admin,
                        session_id=uuid.uuid4(), must_change_password=False)
     # Instead of logging in, tell the app who is calling. Only for this process, and only until "finally".

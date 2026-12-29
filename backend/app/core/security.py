@@ -1,30 +1,38 @@
 import hashlib
 import secrets
+import threading
 import uuid
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Cookie, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.models.office import UserRole
+from app.models.office import AuthSession, Office, OfficeStatus, User, UserRole
 
 ACCESS_COOKIE = "access_token"
 REFRESH_COOKIE = "refresh_token"
 
 _hasher = PasswordHasher()
+# Each hash or check takes 64 MB: without a limit, anonymous logins could use gigabytes.
+_password_slots = threading.BoundedSemaphore(settings.password_checks_at_once)
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with _password_slots:
+        return _hasher.hash(password)
 
 
 def verify_password(password_hash: str, password: str) -> bool:
     try:
-        return _hasher.verify(password_hash, password)
+        with _password_slots:
+            return _hasher.verify(password_hash, password)
     except (VerificationError, InvalidHashError):
         return False
 
@@ -83,13 +91,51 @@ def decode_access_token(token: str) -> AuthContext:
     )
 
 
-def get_auth(access_token: str | None = Cookie(default=None)) -> AuthContext:
+def not_authenticated() -> HTTPException:
+    return HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+
+
+def read_token(access_token: str | None = Cookie(default=None)) -> AuthContext:
+    """What the signed cookie says. Not enough on its own: get_auth checks it against the database."""
     if not access_token:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+        raise not_authenticated()
     try:
         return decode_access_token(access_token)
-    except (jwt.InvalidTokenError, ValueError, KeyError):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
+    except (jwt.InvalidTokenError, ValueError, KeyError, TypeError, AttributeError):
+        raise not_authenticated()
+
+
+def request_session() -> Iterator[Session]:
+    """The one database session of a request: the login check and the endpoint share it."""
+    from app.db.session import SessionLocal  # here, because app.db.session imports this module
+
+    with SessionLocal() as session:
+        yield session
+
+
+def get_auth(token: AuthContext = Depends(read_token), db: Session = Depends(request_session)) -> AuthContext:
+    """Checked on every request, so that logout, deactivation, a role change or a suspended office
+    take effect at once and not only when the access token expires."""
+    db.info["office_id"] = token.office_id  # before the first query: it opens the transaction
+    user = db.execute(
+        select(User.role, User.must_change_password)
+        .join(AuthSession, AuthSession.user_id == User.id)
+        .join(Office, Office.id == User.office_id)
+        .where(
+            AuthSession.id == token.session_id,
+            AuthSession.office_id == token.office_id,
+            AuthSession.revoked_at.is_(None),
+            User.id == token.user_id,
+            User.office_id == token.office_id,
+            User.is_active.is_(True),
+            User.deleted_at.is_(None),
+            Office.status == OfficeStatus.active,
+        )
+    ).first()
+    if user is None:
+        raise not_authenticated()
+    # The database, not the token, says what the user may do now.
+    return replace(token, role=user.role, must_change_password=user.must_change_password)
 
 
 def require_password_changed(auth: AuthContext = Depends(get_auth)) -> AuthContext:

@@ -3,6 +3,7 @@ import shutil
 
 import pytest
 
+from app import cli
 from app.demo_seed import seed_demo
 from tests.conftest import login, new_client
 from tests.test_frontend_smoke import run_smoke
@@ -27,7 +28,7 @@ def client_for(email):
 
 
 def test_seed_demo_fills_one_office_once(seed):
-    summary = seed_demo("admin@example.com")
+    summary = seed_demo("admin@example.com", yes=True)
     assert summary.startswith("Demo data added"), summary
     assert new_client().get("/api/cases").status_code == 401  # the override is gone
 
@@ -58,7 +59,7 @@ def test_seed_demo_fills_one_office_once(seed):
         assert rows(other, url) == []
     assert len(rows(other, "/api/users")) == 1
 
-    again = seed_demo("admin@example.com")
+    again = seed_demo("admin@example.com", yes=True)
     assert again.startswith("Nothing added"), again
     assert len(rows(admin, "/api/clients")) == 25 and len(rows(admin, "/api/invoices")) == 20
 
@@ -67,7 +68,30 @@ def test_seed_demo_fills_one_office_once(seed):
                    f"#office-{files[0]['id']}", "#invoices", "#receipts"])
 
 
-@pytest.mark.parametrize("email", [None, "lawyer@example.com", "nobody@example.com"])
+@pytest.mark.parametrize("email", ["lawyer@example.com", "nobody@example.com"])
 def test_seed_demo_refuses_without_a_clear_office(seed, email):
-    assert seed_demo(email).startswith("Nothing added")
+    assert seed_demo(email, yes=True).startswith("Nothing added")
     assert rows(client_for("admin@example.com"), "/api/clients") == []
+
+
+@pytest.mark.parametrize("typed", ["", "مكتب آخر"])
+def test_seed_demo_asks_for_the_office_name(seed, monkeypatch, typed):
+    monkeypatch.setattr("builtins.input", lambda _prompt: typed)
+    assert seed_demo("admin@example.com").startswith("Nothing added")
+    assert rows(client_for("admin@example.com"), "/api/clients") == []
+
+
+def test_seed_demo_needs_an_email(monkeypatch):
+    monkeypatch.setattr("sys.argv", ["cli", "seed-demo"])
+    with pytest.raises(SystemExit):
+        cli.main()
+
+
+def test_seed_demo_refuses_an_office_with_files(seed):
+    admin = client_for("admin@example.com")
+    client = admin.post("/api/clients", json={"name": "موكل", "type": "individual"})
+    assert client.status_code == 201, client.text
+    case = admin.post("/api/cases", json={"title": "دعوى", "case_type": "labour", "internal_no": "1",
+                                          "client_id": client.json()["id"]})
+    assert case.status_code == 201, case.text
+    assert seed_demo("admin@example.com", yes=True).startswith("Nothing added. This office already has files")

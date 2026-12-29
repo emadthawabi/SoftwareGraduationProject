@@ -4,7 +4,7 @@ let SCREEN='';  // 'login' or 'password' while that screen replaces the app
 const authScreen=(title,body)=>`<div class="auth"><section class="card"><div class="cb"><div class="brand"><div class="logo">${icon('scale',20)}</div><div>${title}</div></div>${body}</div></section></div>`;
 function showAuth(screen,title,body){SCREEN=screen;_renderSeq++;closeOverlay();$('#app').innerHTML=authScreen(title,body)}
 const LOGIN_FIELDS=[{k:'email',l:'البريد الإلكتروني',type:'email',req:1,ac:'username'},{k:'password',l:'كلمة المرور',type:'password',req:1,ac:'current-password'}];
-const PASSWORD_FIELDS=[{k:'current_password',l:'كلمة المرور الحالية',type:'password',ac:'current-password',req:1,full:1},{k:'new_password',l:'كلمة المرور الجديدة (8 أحرف على الأقل)',type:'password',ac:'new-password',req:1,full:1},{k:'repeat',l:'تأكيد كلمة المرور الجديدة',type:'password',ac:'new-password',req:1,full:1}];
+const PASSWORD_FIELDS=[{k:'current_password',l:'كلمة المرور الحالية',type:'password',ac:'current-password',req:1,full:1},{k:'new_password',l:'كلمة المرور الجديدة (10 أحرف على الأقل)',type:'password',ac:'new-password',req:1,full:1},{k:'repeat',l:'تأكيد كلمة المرور الجديدة',type:'password',ac:'new-password',req:1,full:1}];
 function showLogin(message=''){
  ME=null;
  if(SCREEN==='login')return;  // several calls can fail at once: keep what the user typed
@@ -15,24 +15,26 @@ function showChangePassword(){
  showAuth('password','تغيير كلمة المرور',`<p class="muted">يجب تغيير كلمة المرور قبل المتابعة.</p><form data-form="changePassword">${PASSWORD_FIELDS.map(f=>fld(f)).join('')}<button class="btn primary">تغيير كلمة المرور</button></form><button class="btn ghost" data-act="logout">تسجيل الخروج</button>`);
 }
 FORM.login=async(v,d,f)=>{busy(f,true);
- try{ME=await api('POST','/api/auth/login',{body:{email:v.email,password:v.password}});await startApp()}
+ try{if(setUser(await api('POST','/api/auth/login',{body:{email:v.email,password:v.password}})))await startApp()}
  catch(e){fail(e)}
  finally{busy(f,false)}
 };
 /* shows a local check under its field; as a toast only when the form has no such field */
 const rejectField=(f,name,text)=>{const el=showFieldError(f,name,text);if(el)el.focus();else toast(text)};
 FORM.changePassword=async(v,d,f)=>{
- if(v.new_password.length<8)return rejectField(f,'new_password','كلمة المرور الجديدة 8 أحرف على الأقل');
+ if(v.new_password.length<PASSWORD_MIN)return rejectField(f,'new_password',`كلمة المرور الجديدة ${PASSWORD_MIN} أحرف على الأقل`);
  if(v.new_password!==v.repeat)return rejectField(f,'repeat','كلمتا المرور غير متطابقتين');
  const forced=SCREEN==='password';
  busy(f,true);
- try{ME=await api('POST','/api/auth/change-password',{body:{current_password:v.current_password,new_password:v.new_password}})}catch(e){return fail(e)}
+ try{setUser(await api('POST','/api/auth/change-password',{body:{current_password:v.current_password,new_password:v.new_password}}))}catch(e){return fail(e)}
  finally{busy(f,false)}
  toast('تم تغيير كلمة المرور','success');
  if(forced)await startApp();else closeOverlay();
 };
 ACT.openPassword=()=>{closeMenus();openDrawer('تغيير كلمة المرور','changePassword',PASSWORD_FIELDS,{},'',{btn:'تغيير كلمة المرور'})};
-ACT.logout=async()=>{try{await api('POST','/api/auth/logout')}catch(e){return fail(e)}showLogin()};
+/* the reload drops everything this user loaded */
+ACT.logout=async()=>{try{await api('POST','/api/auth/logout')}catch(e){return fail(e)}
+ channel?.postMessage({user:null});showLogin();location.reload()};
 ICONS.cash='M2 6h20v12H2z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6 M6 12h.01 M18 12h.01';
 const NAV=[
  {g:'',items:[['dashboard','لوحة التحكم','home']]},
@@ -78,7 +80,7 @@ ACT.toggleNew=()=>toggleMenu('#newmenu');
 ACT.toggleUser=()=>toggleMenu('#usermenu');
 const SEARCH_GO={case:r=>'case-'+r.id,client:r=>'client-'+r.id,enforcement:r=>'exec-'+r.id,office:r=>'office-'+r.id,
  invoice:r=>'invoice-'+r.id};
-const searchItem=r=>`<div class="ritem" data-go="${SEARCH_GO[r.type](r)}"><span class="rtype">${esc(r.type==='office'&&r.kind?lbl('OfficeFileKind',r.kind):lbl('SearchType',r.type))}</span><div><div class="bold">${esc(r.title)}${r.archived?' '+badge('مؤرشف'):''}</div><div class="muted">${esc(r.subtitle||'')}</div></div></div>`;
+const searchItem=r=>`<div class="ritem" data-go="${esc(SEARCH_GO[r.type](r))}"><span class="rtype">${esc(r.type==='office'&&r.kind?lbl('OfficeFileKind',r.kind):lbl('SearchType',r.type))}</span><div><div class="bold">${esc(r.title)}${r.archived?' '+badge('مؤرشف'):''}</div><div class="muted">${esc(r.subtitle||'')}</div></div></div>`;
 let _gsSeq=0;
 async function gsearchNow(q){
  if($('#gs').value.trim()!==q)return;  // the text changed while we waited

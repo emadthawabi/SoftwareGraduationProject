@@ -33,7 +33,7 @@ A working reference for one table (العملاء) exists in this project. **Cop
 
 1. **Every row belongs to an office** (`office_id`). There is one office today, but the code must behave as if there were several. Every query filters on `auth.office_id`. A row from another office must return 404, as if it did not exist.
 2. **Identity comes from the token, never from the request.** `office_id`, `user_id` and `role` are taken from `AuthContext`. Never accept them in a request body, query string or URL.
-3. **Never really delete.** Deleting sets `deleted_at`. Every read filters `deleted_at IS NULL`. Users are only deactivated.
+3. **Never really delete.** Deleting sets `deleted_at`. Every read filters `deleted_at IS NULL`. Users are only deactivated. A file with an issued invoice, a payment or an enforcement handover cannot be deleted, only archived (decided 2026-12-29).
 4. **Archive is separate from delete.** Archiving a file sets its `تاريخ الأرشفة` and keeps it readable. Do not mix the two.
 5. **IDs are UUIDs.** Uniqueness is always per office, for example a unique constraint on `(office_id, internal_number)`. Never make anything unique across the whole database, because we may move to one database per office later.
 6. **Only `get_db` opens sessions.** No other code creates its own engine or session. This keeps the later move to a database per office easy.
@@ -42,6 +42,7 @@ A working reference for one table (العملاء) exists in this project. **Cop
 9. **Audit log.** Every create, update, delete and archive writes a row to `audit` with the before and after values as JSONB. The audit table is append-only.
 10. **Migrations.** Never edit a migration that has already been applied. Add a new one. Always check that both upgrade and downgrade run.
 11. **Tests.** Every new endpoint gets tests, including: 401 without a token, validation error (422), another office gets 404, soft delete keeps the row.
+12. **Security rules (audit of 2026-12-29).** Every request checks the session, user and office in the database (`get_auth`). New passwords: 10 characters or more. Money changes lock first, then check, in the order written in `app/services/money_locks.py`. The frontend escapes every value with `esc()`, ids too. A new route or id field must be added to `tests/isolation_check.py`, which lets one office attack another through every route. `/docs` works only with `DOCS_ENABLED=true` in `.env`.
 12. **Do not invent columns, tables or rules.** If the design does not say it, ask.
 
 ## 4. Standard columns (`StandardMixin`)

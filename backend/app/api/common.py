@@ -36,7 +36,7 @@ class Page:
 def page_params(
     q: str | None = Query(default=None, max_length=200),
     limit: int = Query(default=50, ge=1, le=200),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=1_000_000),
 ) -> Page:
     q = q.strip() if q else None
     return Page(q=q or None, limit=limit, offset=offset)

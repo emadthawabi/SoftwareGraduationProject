@@ -19,6 +19,7 @@ from app.models.finance import FeeInstallment, Invoice, InvoiceLine
 from app.models.office import User
 from app.models.shared import Attachment, Expense, MatterClient, MatterLawyer, Procedure, RequiredItem, Task
 from app.schemas.audit import TABLE_LABELS, AuditRow
+from app.schemas.common import Day
 
 router = APIRouter(tags=["audit"])
 
@@ -52,8 +53,8 @@ def audit_log(
     action: AuditAction | None = None,
     table: str | None = Query(default=None, description="A table name, such as invoices"),
     record_id: uuid.UUID | None = None,
-    date_from: date | None = Query(default=None, alias="from", description="Office-local date"),
-    date_to: date | None = Query(default=None, alias="to", description="Office-local date, included"),
+    date_from: Day | None = Query(default=None, alias="from", description="Office-local date"),
+    date_to: Day | None = Query(default=None, alias="to", description="Office-local date, included"),
     page: Page = Depends(page_params),
     auth: AuthContext = Depends(require_admin),
     db: Session = Depends(get_db),

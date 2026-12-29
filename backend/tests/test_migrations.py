@@ -41,3 +41,30 @@ def test_models_and_migrations_match():
     cfg = alembic_config()
     command.upgrade(cfg, "head")
     command.check(cfg)
+
+
+def test_old_sessions_get_a_start_date():
+    cfg = alembic_config()
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "0005")
+    engine = create_engine(settings.database_url)
+    try:
+        office, user, session, when = "1" * 32, "2" * 32, "3" * 32, "2026-01-02 03:04:05"
+        with engine.begin() as connection:  # dates given: 0001's now() defaults do not exist on SQLite
+            connection.exec_driver_sql(
+                "INSERT INTO offices (id, name, created_at, updated_at) "
+                f"VALUES ('{office}', 'x', '{when}', '{when}')")
+            connection.exec_driver_sql(
+                "INSERT INTO users (id, office_id, name, email, password_hash, role, created_at, updated_at) "
+                f"VALUES ('{user}', '{office}', 'x', 'x@example.com', 'x', 'admin', '{when}', '{when}')")
+            connection.exec_driver_sql(
+                "INSERT INTO auth_sessions (id, office_id, user_id, refresh_token_hash, created_at, expires_at) "
+                f"VALUES ('{session}', '{office}', '{user}', 'h', '{when}', '{when}')")
+        command.upgrade(cfg, "head")
+        with engine.connect() as connection:
+            started, reason = connection.exec_driver_sql(
+                "SELECT started_at, revoked_reason FROM auth_sessions").one()
+        assert str(started).startswith("2026-01-02 03:04:05") and reason is None
+    finally:
+        engine.dispose()
+        command.downgrade(cfg, "base")

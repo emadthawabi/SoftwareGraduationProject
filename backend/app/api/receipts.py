@@ -5,7 +5,8 @@ Rules (application_context.md 5.2):
 - an allocation has exactly one target: an invoice line or a fee instalment;
 - an instalment tied to an invoice line is paid through that line only;
 - a receipt's allocations never exceed the receipt, and never exceed what is owed.
-Rows are locked while allocating, so two requests cannot over-allocate together.
+Rows are locked while allocating, so two requests cannot over-allocate together
+(the lock order is in services/money_locks.py).
 """
 import uuid
 from datetime import date
@@ -45,6 +46,7 @@ from app.models.matter import Matter
 from app.models.office import User
 from app.models.shared import Attachment, MatterClient
 from app.schemas.finance import AllocationIn, AllocationOut, ReceiptCreate, ReceiptOut, ReceiptUpdate, VoidIn
+from app.services import money_locks
 from app.services.audit import audit_create, audit_update, snapshot
 from app.services.execs import ZERO, money
 from app.services.finance import direct_installment_paid, line_paid
@@ -52,6 +54,7 @@ from app.services.finance import direct_installment_paid, line_paid
 router = APIRouter(tags=["receipts"])
 
 NOT_FOUND = "Receipt not found"
+ALLOCATION_NOT_FOUND = "Allocation not found"
 
 
 def conflict(detail: str) -> HTTPException:
@@ -92,6 +95,7 @@ def invoice_target(db: Session, auth: AuthContext, receipt: Receipt, invoice_id:
         .where(Invoice.id == invoice_id, Invoice.office_id == auth.office_id, Invoice.deleted_at.is_(None),
                Matter.deleted_at.is_(None))
         .with_for_update(of=Invoice)
+        .execution_options(populate_existing=True)
     )
     if invoice is None:
         raise unprocessable("The invoice was not found")
@@ -100,6 +104,36 @@ def invoice_target(db: Session, auth: AuthContext, receipt: Receipt, invoice_id:
     if invoice.client_id != receipt.client_id:
         raise unprocessable("The invoice belongs to another client")
     return invoice
+
+
+def allocation_targets(db: Session, auth: AuthContext,
+                       bodies: list[AllocationIn]) -> tuple[set[uuid.UUID], set[uuid.UUID], set[uuid.UUID]]:
+    """The files, invoices and instalments named, read as ids only, so they can be locked in order
+    before anything is checked. Unknown ids are left to targets_of to refuse."""
+    matters, invoices, installments = set(), set(), set()
+    for body in bodies:
+        if body.fee_installment_id is not None:
+            query = select(FeeInstallment.matter_id, FeeInstallment.id).where(
+                FeeInstallment.id == body.fee_installment_id, FeeInstallment.office_id == auth.office_id)
+            found = installments
+        else:
+            query = select(Invoice.matter_id, Invoice.id).where(Invoice.office_id == auth.office_id)
+            if body.invoice_id is not None:
+                query = query.where(Invoice.id == body.invoice_id)
+            else:
+                query = query.join(InvoiceLine, InvoiceLine.invoice_id == Invoice.id).where(
+                    InvoiceLine.id == body.invoice_line_id)
+            found = invoices
+        row = db.execute(query).first()
+        if row is not None:
+            matters.add(row[0])
+            found.add(row[1])
+    return matters, invoices, installments
+
+
+def lock_targets(db: Session, auth: AuthContext, invoices: set[uuid.UUID], installments: set[uuid.UUID]) -> None:
+    money_locks.lock_rows(db, auth, Invoice, invoices)
+    money_locks.lock_rows(db, auth, FeeInstallment, installments)
 
 
 def owed_lines(db: Session, auth: AuthContext, lines: list[InvoiceLine]) -> list[tuple[str, Any, Decimal]]:
@@ -128,6 +162,7 @@ def targets_of(db: Session, auth: AuthContext, receipt: Receipt, body: Allocatio
         .where(FeeInstallment.id == body.fee_installment_id, FeeInstallment.office_id == auth.office_id,
                FeeInstallment.deleted_at.is_(None), Matter.deleted_at.is_(None))
         .with_for_update(of=FeeInstallment)
+        .execution_options(populate_existing=True)
     )
     if item is None:
         raise unprocessable("The fee instalment was not found")
@@ -272,6 +307,9 @@ def create_receipt(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    matters, invoices, installments = allocation_targets(db, auth, body.allocations)
+    money_locks.lock_matters(db, auth, matters)
+    money_locks.lock_client(db, auth, body.client_id)  # so the client is not deleted meanwhile
     check_client(db, auth, body.client_id)
     check_receipt_attachment(db, auth, body.receipt_attachment_id, body.client_id)
     if body.received_by_id is not None:
@@ -281,6 +319,7 @@ def create_receipt(
     data["received_by_id"] = data["received_by_id"] or auth.user_id
     receipt = Receipt(id=uuid.uuid4(), office_id=auth.office_id, entry_status=ReceiptEntryStatus.posted,
                       created_by=auth.user_id, updated_by=auth.user_id, **data)
+    lock_targets(db, auth, invoices, installments)
     db.add(receipt)
     audit_create(db, auth, receipt)
     for allocation in body.allocations:
@@ -349,7 +388,10 @@ def add_allocation(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
+    matters, invoices, installments = allocation_targets(db, auth, [body])
+    money_locks.lock_matters(db, auth, matters)
     receipt = lock_receipt(db, auth, receipt_id)
+    lock_targets(db, auth, invoices, installments)
     allocate(db, auth, receipt, body)
     db.commit()
     return receipt_out(db, receipt)
@@ -361,8 +403,14 @@ def release_allocation(
     auth: AuthContext = Depends(require_password_changed),
     db: Session = Depends(get_db),
 ):
-    allocation = get_or_404(db, auth, PaymentAllocation, allocation_id, "Allocation not found")
-    receipt = lock_receipt(db, auth, allocation.receipt_id)
+    receipt_id = db.scalar(select(PaymentAllocation.receipt_id).where(
+        PaymentAllocation.id == allocation_id, PaymentAllocation.office_id == auth.office_id,
+        PaymentAllocation.deleted_at.is_(None)))
+    if receipt_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, ALLOCATION_NOT_FOUND)
+    receipt = lock_receipt(db, auth, receipt_id)
+    # Loaded only now: another request may have released it while we waited.
+    allocation = get_or_404(db, auth, PaymentAllocation, allocation_id, ALLOCATION_NOT_FOUND)
     soft_delete(db, auth, allocation)
     db.commit()
     return receipt_out(db, receipt)

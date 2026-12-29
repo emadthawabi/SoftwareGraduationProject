@@ -151,8 +151,7 @@ def test_summary(lawyer_client):
     gone = create(lawyer_client, internal_no="T-4", value="999")
     lawyer_client.post(f"/api/execs/{first['id']}/payments", json={"amount": 5000})
     lawyer_client.post(f"/api/execs/{first['id']}/disbursements", json={"amount": 3000})
-    lawyer_client.post(f"/api/execs/{gone['id']}/payments", json={"amount": 999})
-    lawyer_client.delete(f"/api/execs/{gone['id']}")
+    assert lawyer_client.delete(f"/api/execs/{gone['id']}").status_code == 204  # a file with money stays
     summary = {k: money(v) for k, v in lawyer_client.get("/api/execs/summary").json().items()}
     assert summary == {"value_total": Decimal("37000"), "collected": Decimal("5000"),
                        "handed_over": Decimal("3000"), "not_handed_over": Decimal("2000")}

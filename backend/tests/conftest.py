@@ -22,6 +22,7 @@ def choose_database_url() -> str:
 
 
 os.environ["DATABASE_URL"] = choose_database_url()
+os.environ["PGOPTIONS"] = "-c lock_timeout=15s"  # PostgreSQL: a test that waits for its own lock fails instead of hanging
 os.environ["JWT_SECRET"] = "test-secret-not-used-in-production-000000"
 os.environ["STORAGE_DIR"] = tempfile.mkdtemp(prefix="legal_office_storage_")
 atexit.register(shutil.rmtree, os.environ["STORAGE_DIR"], ignore_errors=True)
@@ -33,10 +34,11 @@ PASSWORD = "Correct-horse-1"
 BASE_URL = "https://testserver"
 
 
-# Functions created by migrations 0002 and 0004 (PostgreSQL only).
+# Functions created by migrations 0002, 0004 and 0005 (PostgreSQL only).
 DATABASE_FUNCTIONS = (
     "audit_append_only", "rule_receipt_allocations", "rule_allocation_target", "rule_paid_target",
     "rule_exec_handover", "rule_matter_detail", "rule_office_file_detail",
+    "rule_removed_invoice", "rule_removed_line", "rule_removed_installment", "rule_payment_on_removed",
 )
 
 
@@ -51,6 +53,13 @@ def reset_tables():
         if engine.dialect.name == "postgresql":
             for function in DATABASE_FUNCTIONS:
                 connection.exec_driver_sql(f"DROP FUNCTION IF EXISTS {function}() CASCADE")
+
+
+@pytest.fixture(autouse=True)
+def fresh_rate_limit():
+    from app.core import rate_limit
+
+    rate_limit.reset()
 
 
 @pytest.fixture

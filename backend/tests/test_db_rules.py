@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -217,3 +218,74 @@ def test_rule_errors_become_409():
     assert response.body == '{"detail":"allocations exceed the receipt amount"}'.encode()
     with pytest.raises(DBAPIError):
         asyncio.run(database_rule_handler(None, DBAPIError("SELECT", {}, Exception("connection lost"))))
+
+
+# ----- migration 0005: removed invoices, lines and instalments have no counted payments -----
+
+def pay(db, books, amount="100", **target):
+    paid = receipt(db, books, amount)
+    return paid, save(db, allocation(books, paid, amount, **target))
+
+
+@pytest.mark.parametrize("change", ["cancel", "delete"])
+def test_paid_invoice_cannot_be_cancelled_or_deleted(db, books, change):
+    paid, row = pay(db, books, line=books["fees"])
+    invoice = books["invoice"]
+    if change == "cancel":
+        invoice.status = InvoiceStatus.cancelled
+    else:
+        invoice.deleted_at = paid.created_at  # its lines stay live
+    refused(db, "cancelled or deleted invoice cannot have payments")
+
+
+def test_paid_line_and_instalment_cannot_be_deleted(db, books):
+    paid, _ = pay(db, books, line=books["fees"])
+    books["fees"].deleted_at = paid.created_at
+    refused(db, "deleted invoice line cannot have payments")
+    pay(db, books, installment=books["installment"])
+    books["installment"].deleted_at = paid.created_at
+    refused(db, "deleted fee instalment cannot have payments")
+
+
+def test_released_or_voided_payments_do_not_block(db, books):
+    paid, row = pay(db, books, line=books["fees"])
+    paid.entry_status = ReceiptEntryStatus.voided
+    row.deleted_at = paid.created_at
+    db.commit()
+    books["invoice"].status = InvoiceStatus.cancelled
+    books["fees"].deleted_at = paid.created_at
+    db.commit()
+
+
+def test_removed_targets_get_no_payments(db, books):
+    books["invoice"].status = InvoiceStatus.cancelled
+    books["installment"].deleted_at = books["client"].created_at
+    db.commit()
+    paid = receipt(db, books, "100")
+    db.add(allocation(books, paid, "100", line=books["fees"]))
+    refused(db, "cancelled or deleted invoice cannot have payments")
+    db.add(allocation(books, paid, "100", installment=books["installment"]))
+    refused(db, "deleted fee instalment cannot have payments")
+
+
+def test_cancel_and_payment_in_two_transactions(db, books):
+    paid = receipt(db, books, "100")
+    db.add(allocation(books, paid, "100", line=books["fees"]))
+    db.flush()
+    with Session(engine) as other:
+        other.execute(text("SET LOCAL lock_timeout = '5s'"))
+        other.get(Invoice, books["invoice"].id).status = InvoiceStatus.cancelled
+        other.commit()
+    refused(db, "cancelled or deleted invoice cannot have payments")
+
+
+def test_wrong_data_does_not_block_the_upgrade(db, books):
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    db.commit()
+    command.downgrade(cfg, "0004")
+    paid, _ = pay(db, books, line=books["fees"])
+    books["invoice"].status = InvoiceStatus.cancelled
+    db.commit()
+    command.upgrade(cfg, "head")
+    books["invoice"].notes = "ملاحظة"  # unrelated changes of the wrong row still work
+    db.commit()

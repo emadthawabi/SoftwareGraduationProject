@@ -3,7 +3,9 @@
 The uploaded file name is never used on disk, so it cannot point outside the folder.
 """
 import hashlib
+import os
 import re
+import shutil
 import uuid
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -29,6 +31,18 @@ ALLOWED_TYPES = {
 }
 EXTENSION_OF = {mime: ext for ext, mime in reversed(list(ALLOWED_TYPES.items()))}
 PREVIEWABLE = {"application/pdf", "image/jpeg", "image/png", "image/webp"}
+# The first bytes each type must have. .docx and .xlsx are ZIP files, .doc and .xls are OLE files.
+ZIP, OLE = b"PK\x03\x04", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+MAGIC = {
+    "application/pdf": b"%PDF-",
+    "image/jpeg": b"\xff\xd8\xff",
+    "image/png": b"\x89PNG\r\n\x1a\n",
+    "application/msword": OLE,
+    "application/vnd.ms-excel": OLE,
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ZIP,
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ZIP,
+}
+HEIC_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs", b"mif1", b"msf1"}
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
@@ -79,21 +93,45 @@ def path_of(storage_key: str) -> Path:
     return path
 
 
-def save(source: BinaryIO, office_id: uuid.UUID, attachment_id: uuid.UUID) -> Stored:
+def starts_like(mime_type: str, head: bytes) -> bool:
+    """Do the first bytes fit the type? A .txt has none: save() refuses NUL bytes in it."""
+    if mime_type == "image/webp":
+        return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+    if mime_type == "image/heic":
+        return head[4:8] == b"ftyp" and head[8:12] in HEIC_BRANDS
+    return head.startswith(MAGIC.get(mime_type, b""))
+
+
+def save(source: BinaryIO, office_id: uuid.UUID, attachment_id: uuid.UUID, mime_type: str,
+         office_room: int) -> Stored:
+    """Write the file, or raise UploadError and leave nothing. office_room: bytes the office may still use."""
     limit = settings.max_upload_mb * 1024 * 1024
     folder = root() / str(office_id)
     folder.mkdir(parents=True, exist_ok=True)
     final = folder / str(attachment_id)
     partial = folder / f".{attachment_id}.part"
     digest, size = hashlib.sha256(), 0
+    disk_room = shutil.disk_usage(folder).free - settings.min_free_disk_mb * 1024 * 1024
+    wrong_content = UploadError(415, "The file content does not match its type")
     try:
         with partial.open("wb") as out:
             while chunk := source.read(CHUNK):
+                if size == 0 and not starts_like(mime_type, chunk):
+                    raise wrong_content
+                # Text in any encoding (older Arabic files are not UTF-8), but no program or image.
+                if mime_type == "text/plain" and b"\0" in chunk:
+                    raise wrong_content
                 size += len(chunk)
                 if size > limit:
                     raise UploadError(413, f"File is larger than {settings.max_upload_mb} MB")
+                if size > office_room:
+                    raise UploadError(413, "The office has no storage space left")
+                if size > disk_room:
+                    raise UploadError(507, "The server is out of storage space")
                 digest.update(chunk)
                 out.write(chunk)
+            out.flush()
+            os.fsync(out.fileno())  # on the disk before the database says it exists
         if size == 0:
             raise UploadError(422, "File is empty")
         partial.replace(final)

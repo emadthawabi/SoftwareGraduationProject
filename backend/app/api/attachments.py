@@ -4,10 +4,11 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.common import Page, apply_changes, get_or_404, matcher, load_matter, page_params, soft_delete, unprocessable
+from app.core.config import settings
 from app.core.security import AuthContext, require_password_changed
 from app.db.session import get_db
 from app.models.case import CourtSession, Judgment
@@ -98,6 +99,13 @@ def check_category(db: Session, auth: AuthContext, category_id: uuid.UUID | None
         raise unprocessable("category_id must be an attachment category of this office")
 
 
+def storage_left(db: Session, auth: AuthContext) -> int:
+    """Bytes the office may still use. Deleted files stay on the disk, so they count."""
+    used = db.scalar(select(func.coalesce(func.sum(Attachment.size_bytes), 0))
+                     .where(Attachment.office_id == auth.office_id))
+    return settings.office_storage_mb * 1024 * 1024 - int(used)
+
+
 def upload(db: Session, auth: AuthContext, file: UploadFile, matter_id: uuid.UUID | None,
            client_id: uuid.UUID | None, category_id: uuid.UUID | None, name: str | None) -> dict[str, Any]:
     if matter_id is not None and client_id is not None:
@@ -117,7 +125,7 @@ def upload(db: Session, auth: AuthContext, file: UploadFile, matter_id: uuid.UUI
         raise unprocessable("The file needs a name")
     attachment_id = uuid.uuid4()
     try:
-        stored = storage.save(file.file, auth.office_id, attachment_id)
+        stored = storage.save(file.file, auth.office_id, attachment_id, mime_type, storage_left(db, auth))
     except storage.UploadError as error:
         raise HTTPException(error.status_code, error.detail)
     try:

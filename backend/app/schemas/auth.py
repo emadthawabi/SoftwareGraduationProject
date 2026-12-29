@@ -3,6 +3,7 @@ import uuid
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.office import UserRole
+from app.schemas.user import Password
 
 
 class LoginIn(BaseModel):
@@ -23,4 +24,4 @@ class MeOut(BaseModel):
 
 class ChangePasswordIn(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: Password

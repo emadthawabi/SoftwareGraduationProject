@@ -11,6 +11,11 @@ A route in a `--routes-file` JSON list may also be an object:
 `{"route":"#users","expect":[...],"absent":[...],"nav_expect":[...],"nav_absent":[...]}`.
 `expect` / `absent` are texts the page must / must not show; `nav_expect` / `nav_absent` the same for the sidebar.
 
+Security checks (see `backend/tests/test_frontend_security.py`): `"hostile":true` adds markup to every id the API
+sends, `"fake":{"/api/path":json}` answers a call without the server, `"html_absent"` / `"no_requests"` are texts that
+must not appear in the written HTML / the requested addresses, and `"run"` is code run in the page after it is drawn
+that resolves to a list of problems.
+
 A route also fails when any request answers 403 (no page may call what its user is not allowed to), or when a
 `data-act`, `data-form`, `data-change` or `data-input` in the page has no handler. The same handler check runs
 on the sidebar and top bar (the "جديد" menu).
